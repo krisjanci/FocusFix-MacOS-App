@@ -17,7 +17,12 @@ nonisolated struct TaskDeadline: Codable, Equatable, Comparable {
     var hour: Int?
     var minute: Int?
 
-    static var calendar: Calendar { Calendar(identifier: .gregorian) }
+    static var calendar: Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.locale = .current
+        value.firstWeekday = Calendar.current.firstWeekday
+        return value
+    }
     init(date: Date, includesTime: Bool = false) {
         let parts = Self.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         year = parts.year!; month = parts.month!; day = parts.day!
