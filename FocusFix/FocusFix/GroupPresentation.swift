@@ -51,9 +51,9 @@ enum GroupAccessState: Equatable {
     }
 }
 
-// Groups and Analytics occupy the same expansion slot, including the sheet fallback.
+// Auxiliary panels share one expansion slot, including the sheet fallback.
 enum CollectorPanel: String, Identifiable {
-    case groups, analytics
+    case groups, analytics, toDo
     var id: String { rawValue }
 }
 
