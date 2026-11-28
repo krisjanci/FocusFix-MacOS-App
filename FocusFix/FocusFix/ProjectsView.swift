@@ -91,7 +91,7 @@ struct ProjectsView: View {
         .preference(key: BrowsedProjectTintKey.self, value: project?.color)
         .sheet(item: $detailTask) { task in
             if let project {
-                ProjectTaskDetails(store: store, tracker: tracker, projectID: project.id, task: task)
+                ProjectTaskDetails(store: store, tracker: tracker, projectID: project.id, task: task, onStart: close)
             }
         }
         .sheet(isPresented: $showingAIPlan) {
@@ -401,8 +401,13 @@ struct ProjectsView: View {
             } else {
                 Button { detailTask = task } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(task.title).font(.system(size: 15)).lineLimit(1)
-                            .foregroundStyle(finished ? .secondary : .primary)
+                        HStack(spacing: 6) {
+                            Text(task.title).font(.system(size: 15)).lineLimit(1)
+                                .foregroundStyle(finished ? .secondary : .primary)
+                            if let deadline = task.deadline {
+                                Text(deadline.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
                         HStack(spacing: 12) {
                             Text("Worked: " + taskTime(task, project: project.id))
                             Text("Predicted: \(task.estimate.formatted()) FS")
@@ -551,11 +556,13 @@ struct ProjectsView: View {
     }
 }
 
-private struct ProjectTaskDetails: View {
+struct ProjectTaskDetails: View {
     @ObservedObject var store: ProjectStore
     @ObservedObject var tracker: ActivityTracker
     let projectID: UUID
     let taskID: UUID
+    let onStart: () -> Void
+    @State private var deadline: TaskDeadline?
     @Environment(\.dismiss) private var dismiss
     @State private var description: String
     @State private var estimate: Double
@@ -567,8 +574,10 @@ private struct ProjectTaskDetails: View {
     @State private var titleError: String?
     @FocusState private var titleFocused: Bool
 
-    init(store: ProjectStore, tracker: ActivityTracker, projectID: UUID, task: ProjectTask) {
+    init(store: ProjectStore, tracker: ActivityTracker, projectID: UUID, task: ProjectTask, onStart: @escaping () -> Void = {}) {
         self.store = store; self.tracker = tracker; self.projectID = projectID; taskID = task.id
+        self.onStart = onStart
+        _deadline = State(initialValue: task.deadline)
         _description = State(initialValue: task.description ?? "")
         _estimate = State(initialValue: task.estimate)
     }
@@ -593,6 +602,7 @@ private struct ProjectTaskDetails: View {
     }
 
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 12) {
             Group {
@@ -625,6 +635,7 @@ private struct ProjectTaskDetails: View {
             .background {
                 ProjectHeaderShade().padding(.horizontal, -24).padding(.top, -24)
             }
+            deadlineEditor
             VStack(alignment: .leading, spacing: 6) {
                 Text("Description (optional)").font(.callout.weight(.medium))
                 TextEditor(text: $description).font(.body).scrollContentBackground(.hidden)
@@ -658,10 +669,16 @@ private struct ProjectTaskDetails: View {
             HStack {
                 Text(saveError != nil ? "Not saved" : saved ? "Saved automatically" : "Saving…").font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                if task?.completedAt == nil, task != nil {
+                    Button(action: startWork) { Label("Work on task", systemImage: "play.fill") }
+                        .disabled(tracker.isWorking && tracker.workAssignment.projectID == projectID && tracker.workAssignment.taskID == taskID)
+                }
                 Button("Done", action: close).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24).frame(width: 420)
+        .padding(24)
+        }
+        .frame(width: 420, height: min(680, (NSScreen.main?.visibleFrame.height ?? 800) - 100))
         .tint(Color(tagHex: project?.color ?? "#168B80"))
         .background {
             ZStack {
@@ -675,6 +692,7 @@ private struct ProjectTaskDetails: View {
             if !focused, editingTitle { _ = saveTitle() }
         }
         .onExitCommand(perform: close)
+        .onChange(of: deadline) { _, _ in saved = false; save() }
         .onChange(of: description) { _, _ in saved = false }
         .onChange(of: estimate) { _, _ in
             saved = false
@@ -687,11 +705,64 @@ private struct ProjectTaskDetails: View {
         }
     }
 
+    private var deadlineEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Due date (optional)").font(.callout.weight(.medium))
+                Spacer()
+                if deadline != nil {
+                    Button("Remove") { deadline = nil }.font(.caption)
+                        .accessibilityLabel("Remove due date and time")
+                } else {
+                    Button("Add due date") { deadline = TaskDeadline(date: Date()) }
+                }
+            }
+            if let value = deadline {
+                DatePicker("Due date", selection: Binding(get: { deadline?.dayDate ?? Date() }, set: { date in
+                    var updated = TaskDeadline(date: date)
+                    updated.hour = deadline?.hour; updated.minute = deadline?.minute
+                    deadline = updated
+                }), displayedComponents: .date)
+                if value.includesTime {
+                    HStack {
+                        DatePicker("Due time", selection: Binding(get: { deadline?.date ?? Date() }, set: { date in
+                            let time = TaskDeadline(date: date, includesTime: true)
+                            deadline?.hour = time.hour; deadline?.minute = time.minute
+                        }), displayedComponents: .hourAndMinute)
+                        Button("Remove time") { deadline?.hour = nil; deadline?.minute = nil }
+                            .font(.caption)
+                    }
+                } else {
+                    Button("Add time (optional)") {
+                        let time = TaskDeadline(date: Date(), includesTime: true)
+                        deadline?.hour = time.hour; deadline?.minute = time.minute
+                    }.font(.caption)
+                }
+            }
+        }
+    }
+
+    private func startWork() {
+        guard saveTitle(), save(), let project, let task else { return }
+        do {
+            try tracker.workOn(project: project, task: task)
+            if tracker.isWorking, tracker.workAssignment.projectID == projectID,
+               tracker.workAssignment.taskID == taskID {
+                dismiss(); onStart()
+            } else {
+                saveError = tracker.message.isEmpty ? "Work could not start. Check recording permissions and try again." : tracker.message
+            }
+        } catch { saveError = error.localizedDescription }
+    }
+
     @discardableResult private func save() -> Bool {
         guard let task else { return true }
         do {
             if task.description ?? "" != description || task.estimate != estimate {
                 try store.updateTaskDetails(taskID, project: projectID, description: description, estimate: estimate)
+            }
+            if task.deadline != deadline {
+                try store.setTaskDeadline(taskID, project: projectID, deadline: deadline)
             }
             saved = true; saveError = nil
             return true
