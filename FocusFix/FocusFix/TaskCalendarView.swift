@@ -164,8 +164,14 @@ struct TaskToDoPanel: View {
                 .buttonStyle(.plain).accessibilityLabel("Complete \(entry.task.title)")
             Button { detail = entry } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.task.title).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    Text(entry.task.deadline?.label ?? "No due date").font(.caption).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(entry.task.title).font(.callout).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(entry.task.deadline?.label ?? "No due date")
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                            .frame(width: 100, alignment: .trailing)
+                    }
                     HStack(spacing: 4) {
                         Circle().fill(Color(tagHex: entry.project.color)).frame(width: 6, height: 6)
                         Text(entry.project.name).lineLimit(1)
