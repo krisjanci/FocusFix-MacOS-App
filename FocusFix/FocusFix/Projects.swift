@@ -9,12 +9,88 @@ nonisolated struct CompletedTaskWork: Codable, Equatable {
     var seconds: Double?
 }
 
+// Civil components keep a deadline on the chosen day/time when the Mac changes timezone.
+nonisolated struct TaskDeadline: Codable, Equatable, Comparable {
+    var year: Int
+    var month: Int
+    var day: Int
+    var hour: Int?
+    var minute: Int?
+
+    static var calendar: Calendar { Calendar(identifier: .gregorian) }
+    init(date: Date, includesTime: Bool = false) {
+        let parts = Self.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        year = parts.year!; month = parts.month!; day = parts.day!
+        hour = includesTime ? parts.hour : nil; minute = includesTime ? parts.minute : nil
+    }
+    var date: Date {
+        Self.calendar.date(from: DateComponents(year: year, month: month, day: day,
+                                               hour: hour ?? 0, minute: minute ?? 0))!
+    }
+    var dayDate: Date { Self.calendar.startOfDay(for: date) }
+    var includesTime: Bool { hour != nil }
+    var label: String {
+        date.formatted(date: .abbreviated, time: .omitted) +
+            (includesTime ? " · " + date.formatted(date: .omitted, time: .shortened) : "")
+    }
+    func validate() throws {
+        guard (1...9999).contains(year), (1...12).contains(month), (1...31).contains(day),
+              (hour == nil) == (minute == nil), hour.map({ (0...23).contains($0) }) ?? true,
+              minute.map({ (0...59).contains($0) }) ?? true,
+              let value = Self.calendar.date(from: DateComponents(year: year, month: month, day: day)),
+              Self.calendar.component(.day, from: value) == day else {
+            throw SessionTags.TagError("Choose a valid due date and optional time.")
+        }
+    }
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        [lhs.year, lhs.month, lhs.day, lhs.hour ?? -1, lhs.minute ?? -1]
+            .lexicographicallyPrecedes([rhs.year, rhs.month, rhs.day, rhs.hour ?? -1, rhs.minute ?? -1])
+    }
+}
+
+nonisolated struct ScheduledProjectTask: Identifiable {
+    let project: WorkProject
+    let task: ProjectTask
+    var id: String { project.id.uuidString + task.id.uuidString }
+}
+
+nonisolated enum TaskSchedule {
+    static func entries(in projects: [WorkProject], on day: Date? = nil) -> [ScheduledProjectTask] {
+        let entries = projects.flatMap { project in
+            project.tasks.filter { task in
+                task.completedAt == nil && (day == nil || task.deadline.map {
+                    TaskDeadline.calendar.isDate($0.dayDate, inSameDayAs: day!)
+                } == true)
+            }.map { ScheduledProjectTask(project: project, task: $0) }
+        }
+        // Explicit offsets preserve catalog order for equal deadlines.
+        return entries.enumerated().sorted { lhs, rhs in
+            switch (lhs.element.task.deadline, rhs.element.task.deadline) {
+            case let (a?, b?) where a != b: return a < b
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return lhs.offset < rhs.offset
+            }
+        }.map(\.element)
+    }
+
+    static func monthDays(containing date: Date, calendar: Calendar = TaskDeadline.calendar) -> [Date?] {
+        let start = calendar.date(from: calendar.dateComponents([.year, .month], from: date))!
+        let count = calendar.range(of: .day, in: .month, for: start)!.count
+        let offset = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
+        let days: [Date?] = (0..<count).map { calendar.date(byAdding: .day, value: $0, to: start) }
+        let total = ((offset + count + 6) / 7) * 7
+        return Array(repeating: nil, count: offset) + days + Array(repeating: nil, count: total - offset - count)
+    }
+}
+
 nonisolated struct ProjectTask: Codable, Identifiable, Equatable {
     var id = UUID()
     var title: String
     var createdAt: Date?
     var completedAt: Date?
     var completedWork: CompletedTaskWork?
+    var deadline: TaskDeadline?
     var description: String?
     var predictedFocusSessions: Double?
     var estimate: Double { predictedFocusSessions ?? 1 }
@@ -75,6 +151,7 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
                 guard Set(project.tasks.map(\.id)).count == project.tasks.count else { throw CocoaError(.fileReadCorruptFile) }
                 for task in project.tasks {
                     _ = try Self.title(task.title, limit: 200)
+                    try task.deadline?.validate()
                     if let estimate = task.predictedFocusSessions { try ProjectTask.validateEstimate(estimate) }
                     if let work = task.completedWork {
                         guard work.projectID == project.id, work.finishedAt == task.completedAt,
@@ -132,9 +209,10 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
         }
         let createdAt = Date()
         let tasks = try tasks.map { draft in
+            try draft.deadline?.validate()
             try ProjectTask.validateEstimate(draft.estimate)
             return ProjectTask(title: try Self.title(draft.title, limit: 200), createdAt: createdAt,
-                               description: draft.description, predictedFocusSessions: draft.estimate)
+                               deadline: draft.deadline, description: draft.description, predictedFocusSessions: draft.estimate)
         }
         var values = projects
         let id: UUID
@@ -201,6 +279,10 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
             $0.description = description.isEmpty ? nil : description
             $0.predictedFocusSessions = estimate
         }
+    }
+    func setTaskDeadline(_ id: UUID, project: UUID, deadline: TaskDeadline?) throws {
+        try deadline?.validate()
+        try editTask(id, project: project) { $0.deadline = deadline }
     }
     func completeTask(_ id: UUID, project: UUID, at date: Date? = Date(), work: CompletedTaskWork? = nil) throws {
         if let work {
