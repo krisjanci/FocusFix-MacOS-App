@@ -567,6 +567,7 @@ struct ProjectTaskDetails: View {
     @State private var description: String
     @State private var estimate: Double
     @State private var saveError: String?
+    @State private var workError: String?
     @State private var saved = true
     @State private var editingEstimate = false
     @State private var editingTitle = false
@@ -660,6 +661,7 @@ struct ProjectTaskDetails: View {
                 Text("1 Focus Session = 1 hour of focused work").font(.caption).foregroundStyle(.secondary)
             }
             Text("Worked: " + worked).font(.callout.monospacedDigit())
+            if let workError { Text(workError).font(.caption).foregroundStyle(.red) }
             if let saveError {
                 HStack {
                     Text(saveError).font(.caption).foregroundStyle(.red)
@@ -744,15 +746,16 @@ struct ProjectTaskDetails: View {
 
     private func startWork() {
         guard saveTitle(), save(), let project, let task else { return }
+        workError = nil
         do {
             try tracker.workOn(project: project, task: task)
             if tracker.isWorking, tracker.workAssignment.projectID == projectID,
                tracker.workAssignment.taskID == taskID {
                 dismiss(); onStart()
             } else {
-                saveError = tracker.message.isEmpty ? "Work could not start. Check recording permissions and try again." : tracker.message
+                workError = tracker.message.isEmpty ? "Work could not start. Check recording permissions and try again." : tracker.message
             }
-        } catch { saveError = error.localizedDescription }
+        } catch { workError = error.localizedDescription }
     }
 
     @discardableResult private func save() -> Bool {
