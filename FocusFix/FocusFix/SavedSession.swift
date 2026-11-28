@@ -115,10 +115,13 @@ nonisolated struct SavedSession: Identifiable, Hashable {
     // Reads are performed off the main actor; missing legacy sidecars contain no task work.
     static func totalTaskWork(project: UUID, task: UUID, through finish: Date, root: URL) throws -> Double {
         let listing = try SessionFiles.inspect(in: root)
-        guard listing.unreadable == 0 else { throw CocoaError(.fileReadCorruptFile) }
+        // The current recording stays in .pending until Stop. Completing a task
+        // checkpoints it without stopping capture, so its durable work belongs here too.
+        let pending = try SessionFiles.inspect(in: SessionFiles.pendingRoot(in: root))
+        guard listing.unreadable == 0, pending.unreadable == 0 else { throw CocoaError(.fileReadCorruptFile) }
         var seconds = 0.0
         var seen = Set<UUID>()
-        for session in listing.sessions {
+        for session in listing.sessions + pending.sessions {
             try Task.checkCancellation()
             guard let contract = session.recordingContract,
                   try SessionStorage.contains(WorkAssignmentJournal.filename, in: session.folder)
