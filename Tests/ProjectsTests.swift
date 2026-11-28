@@ -8,6 +8,7 @@ import Foundation
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("projects-tests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("projects.json")
+        try deadlineTests(root: root)
         let store = ProjectStore(file: file)
         precondition(store.projects.count == 1)
         let random = store.projects[0]
@@ -158,4 +159,77 @@ import Foundation
         precondition(writer.projects == preserved)
         print("ProjectsTests passed: protected default, migration, tasks, work recency, manual order, persistence and write failures")
     }
+    static func deadlineTests(root: URL) throws {
+        let store = ProjectStore(file: root.appendingPathComponent("deadlines.json"))
+        let project = WorkProject.randomTasksID
+        let first = try store.addTask("Date only", project: project)
+        let second = try store.addTask("Later time", project: project)
+        let third = try store.addTask("Earlier time", project: project)
+        let undated = try store.addTask("Undated", project: project)
+        let tie = try store.addTask("Same time", project: project)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+        }
+        let base = TaskDeadline(date: date(2028, 2, 29, 12))
+        var early = base; early.hour = 9; early.minute = 30
+        var late = early; late.hour = 16
+        try store.setTaskDeadline(first, project: project, deadline: base)
+        try store.setTaskDeadline(second, project: project, deadline: late)
+        try store.setTaskDeadline(third, project: project, deadline: early)
+        try store.setTaskDeadline(tie, project: project, deadline: early)
+        let loaded = ProjectStore(file: root.appendingPathComponent("deadlines.json"))
+        precondition(loaded.projects == store.projects)
+        precondition(TaskSchedule.entries(in: loaded.projects).map { $0.task.id } == [first, third, tie, second, undated])
+        precondition(TaskSchedule.entries(in: loaded.projects, on: base.dayDate).count == 4)
+        precondition(TaskSchedule.entries(in: loaded.projects, on: date(2028, 3, 2)).isEmpty)
+        try store.completeTask(third, project: project)
+        precondition(TaskSchedule.entries(in: store.projects).map { $0.task.id } == [first, tie, second, undated])
+        try store.completeTask(third, project: project, at: nil)
+        precondition(store.projects[0].tasks.first { $0.id == third }?.deadline == early)
+        try store.updateTaskDetails(third, project: project, description: "Keep deadline", estimate: 2)
+        precondition(store.projects[0].tasks.first { $0.id == third }?.deadline == early)
+        try store.setTaskDeadline(third, project: project, deadline: base)
+        precondition(store.projects[0].tasks.first { $0.id == third }?.deadline?.includesTime == false)
+        try store.setTaskDeadline(third, project: project, deadline: nil)
+        precondition(store.projects[0].tasks.first { $0.id == third }?.deadline == nil)
+        let preserved = store.projects
+        var invalid = base; invalid.month = 2; invalid.day = 30
+        fails { try store.setTaskDeadline(first, project: project, deadline: invalid) }
+        invalid = base; invalid.hour = 12
+        fails { try store.setTaskDeadline(first, project: project, deadline: invalid) }
+        invalid.minute = 60
+        fails { try store.setTaskDeadline(first, project: project, deadline: invalid) }
+        precondition(store.projects == preserved)
+
+        // Older JSON does not require the new optional key.
+        let legacyJSON = "{\"id\":\"\(UUID())\",\"title\":\"Legacy\"}"
+        let legacy = try JSONDecoder().decode(ProjectTask.self, from: Data(legacyJSON.utf8))
+        precondition(legacy.deadline == nil)
+        let encoded = try JSONEncoder().encode(early)
+        let previous = NSTimeZone.default
+        defer { NSTimeZone.default = previous }
+        for zone in ["America/New_York", "Asia/Tokyo", "Pacific/Honolulu"] {
+            NSTimeZone.default = TimeZone(identifier: zone)!
+            let decoded = try JSONDecoder().decode(TaskDeadline.self, from: encoded)
+            precondition(decoded == early && decoded.year == 2028 && decoded.month == 2 && decoded.day == 29)
+            precondition(decoded.hour == 9 && decoded.minute == 30)
+        }
+        NSTimeZone.default = previous
+        calendar.firstWeekday = 1
+        let leap = TaskSchedule.monthDays(containing: date(2028, 2, 15), calendar: calendar)
+        precondition(leap.compactMap { $0 }.count == 29 && leap.count % 7 == 0)
+        let sixWeeks = TaskSchedule.monthDays(containing: date(2026, 8, 15), calendar: calendar)
+        precondition(sixWeeks.count == 42 && sixWeeks.prefix(6).allSatisfy { $0 == nil })
+        calendar.firstWeekday = 2
+        let mondayFirst = TaskSchedule.monthDays(containing: date(2026, 11, 15), calendar: calendar)
+        precondition(mondayFirst.prefix(6).allSatisfy { $0 == nil })
+        let december = TaskSchedule.monthDays(containing: date(2026, 12, 15), calendar: calendar).compactMap { $0 }
+        precondition(december.count == 31 && calendar.component(.month, from: december.last!) == 12)
+        try store.deleteTask(first, project: project)
+        precondition(!TaskSchedule.entries(in: store.projects).contains { $0.task.id == first })
+        print("Task deadline persistence, optional times, stable sorting, filtering, timezone and month-grid tests passed")
+    }
+
 }
