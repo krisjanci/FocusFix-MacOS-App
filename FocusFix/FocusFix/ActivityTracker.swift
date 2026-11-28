@@ -403,9 +403,14 @@ final class ActivityTracker: ObservableObject {
             defer { self.savingCompletedTaskTimes = false }
             do {
                 let root = try SessionFiles.root()
+                // Retry legacy zero snapshots as well as interrupted saves. Each
+                // completion is attempted once per pass, including genuinely unworked tasks.
+                var attempted: [UUID: Date] = [:]
                 while let pending = ProjectStore.shared.projects.flatMap({ $0.tasks }).first(where: {
-                    $0.completedAt != nil && $0.completedWork != nil && $0.completedWork?.seconds == nil
+                    guard let work = $0.completedWork, let finished = $0.completedAt else { return false }
+                    return (work.seconds == nil || work.seconds == 0) && attempted[$0.id] != finished
                 }), var summary = pending.completedWork {
+                    attempted[pending.id] = summary.finishedAt
                     let projectID = summary.projectID, taskID = pending.id, finish = summary.finishedAt
                     summary.seconds = try await Task.detached {
                         try SavedSession.totalTaskWork(project: projectID, task: taskID, through: finish, root: root)
