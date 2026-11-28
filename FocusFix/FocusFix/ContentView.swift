@@ -13,7 +13,11 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance") private var appearance = "system"
     @State private var sharingPresented = false
-    @State private var showingProjects = false
+    private enum MainPage { case timer, tasks, calendar }
+    @State private var page: MainPage = .timer
+    @State private var selectedCalendarDay: Date?
+    private var showingProjects: Bool { page == .tasks }
+    private var showingCalendar: Bool { page == .calendar }
     @State private var browsedProjectTint: String?
     @ObservedObject private var projects = ProjectStore.shared
     @State private var editingConditions = false
@@ -68,7 +72,7 @@ struct ContentView: View {
                 .modifier(BadgeCelebrationHost(badges: badges))
         }
         .onChange(of: tour.isPresented) { _, shown in
-            if shown { panels.close(); showingProjects = false }
+            if shown { panels.close(); page = .timer }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeScreenNotification)) { note in
             guard let window = note.object as? NSWindow, window === collectorWindow,
@@ -78,6 +82,7 @@ struct ContentView: View {
     }
 
     private func showBadgeCollection() {
+        if showingCalendar { page = .timer; panels.close() }
         if panels.expanded != .analytics && panels.sheet != .analytics {
             togglePanel(.analytics)
         }
@@ -92,7 +97,19 @@ struct ContentView: View {
         switch panel {
         case .groups: PeoplePanel(social: social, close: close)
         case .analytics: AnalyticsPanel(close: close, anchorsCelebration: panels.sheet == .analytics)
+        case .toDo:
+            TaskToDoPanel(store: projects, tracker: tracker, selectedDay: $selectedCalendarDay,
+                          close: close, onStart: returnToTimer)
         }
+    }
+
+    private func returnToTimer() {
+        page = .timer
+        if panels.expanded == .toDo || panels.sheet == .toDo { panels.close() }
+    }
+
+    private func showCalendarTasks() {
+        if panels.expanded != .toDo && panels.sheet != .toDo { togglePanel(.toDo) }
     }
 
     private var appearanceSymbol: String {
@@ -175,11 +192,18 @@ struct ContentView: View {
                     }
                 }
                 ConditionChipLayout(spacing: 8) {
-                    Button { showingProjects = true } label: {
-                        Label("Task", systemImage: "doc.text")
+                    Button { page = .tasks } label: {
+                        Label("Tasks", systemImage: "doc.text")
                             .font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                     }.buttonPressFeedback().buttonStyle(.plain).help("Projects and tasks")
+                    Button {
+                        panels.close(); selectedCalendarDay = nil; page = .calendar
+                    } label: {
+                        Label("Calendar", systemImage: "calendar")
+                            .font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                    }.buttonPressFeedback().buttonStyle(.plain).help("Task calendar and To-Do List")
                     Button {
                         if tracker.canOpenWorkSetup() { editingConditions = true }
                     } label: {
@@ -200,7 +224,7 @@ struct ContentView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if tracker.isWorking, tracker.workAssignment.projectID != nil {
                     HStack(spacing: 8) {
-                        Button { showingProjects = true } label: {
+                        Button { page = .tasks } label: {
                             Text(tracker.workAssignment.summary).font(.caption).lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }.buttonStyle(.plain).help("Change project or task")
@@ -311,20 +335,22 @@ struct ContentView: View {
                     .background(teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
             }
             }
-            // Keep the original layout as the size reference while tasks use all of its space.
-            .opacity(showingProjects ? 0 : 1)
-            .allowsHitTesting(!showingProjects)
-            .accessibilityHidden(showingProjects)
-            .disabled(showingProjects)
+            // Preserve the timer's size while Tasks or Calendar fills its main area.
+            .opacity(page == .timer ? 1 : 0)
+            .allowsHitTesting(page == .timer)
+            .accessibilityHidden(page != .timer)
+            .disabled(page != .timer)
             .overlay {
-                ProjectsView(store: projects, tracker: tracker, close: { showingProjects = false })
-                    .opacity(showingProjects ? 1 : 0)
-                    .allowsHitTesting(showingProjects)
-                    .accessibilityHidden(!showingProjects)
-                    .disabled(!showingProjects)
+                if showingProjects {
+                    ProjectsView(store: projects, tracker: tracker, close: returnToTimer)
+                } else if showingCalendar {
+                    TaskCalendarView(store: projects, selectedDay: $selectedCalendarDay,
+                                     close: returnToTimer, showTasks: showCalendarTasks)
+                }
             }
 
             HStack {
+                if !showingCalendar {
                 Button { togglePanel(.groups) } label: {
                     HStack(spacing: 6) {
                         Label(panels.expanded == .groups ? "Hide people" : "Groups", systemImage: "person.2")
@@ -337,9 +363,19 @@ struct ContentView: View {
                     .accessibilityLabel((panels.expanded == .groups ? "Collapse People panel" : "Expand group People panel") + (social.invitations.isEmpty ? "" : ", \(social.invitations.count) pending group invitations"))
                     .help("Show people in your selected group")
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if showingCalendar { Spacer() }
                 Button { openWindow(id: "sessions") } label: {
                     Image(systemName: "folder").accessibilityLabel("Sessions")
                 }.buttonPressFeedback().controlSize(.large)
+                if showingCalendar {
+                    Button { togglePanel(.toDo) } label: {
+                        Label("To-Do List", systemImage: "checklist")
+                    }.buttonPressFeedback().buttonStyle(.plain)
+                        .foregroundStyle(panels.expanded == .toDo || panels.sheet == .toDo ? teal : Color.secondary)
+                        .accessibilityLabel(panels.expanded == .toDo || panels.sheet == .toDo ? "Collapse To-Do List" : "Expand To-Do List")
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                } else {
                 Button { togglePanel(.analytics) } label: {
                     HStack(spacing: 6) {
                         Label("Analytics", systemImage: "chart.bar.xaxis")
@@ -352,6 +388,7 @@ struct ContentView: View {
                 .accessibilityLabel((panels.expanded == .analytics ? "Collapse Analytics panel" : "Expand Analytics panel") + (badges.hasUnread ? ", new badges" : ""))
                 .help("Analytics")
                 .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
         }
         .padding(30).frame(width: 490)
@@ -361,6 +398,7 @@ struct ContentView: View {
                 if showingProjects, let browsedProjectTint { TagTintBackground(colors: [browsedProjectTint]) }
             }
         }
+        .onChange(of: projects.projects) { _, values in tracker.reconcileWorkAssignment(projects: values) }
         .onPreferenceChange(BrowsedProjectTintKey.self) { browsedProjectTint = $0 }
         .onChange(of: tour.isPresented) { _, shown in if shown { sharingPresented = false } }
         .sheet(isPresented: $sharingPresented) { SharingView() }
