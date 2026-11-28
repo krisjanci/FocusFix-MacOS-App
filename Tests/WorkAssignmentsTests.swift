@@ -73,7 +73,29 @@ import Foundation
         precondition(ProjectWorkTotals.duration(0) == "0h 00min")
         precondition(ProjectWorkTotals.duration(3599) == "0h 59min")
         precondition(ProjectWorkTotals.duration(7505) == "2h 05min")
-        let archiveRoot = root.appendingPathComponent("archived-copy")
+        // Regression: completing a task after 35 minutes must include the still-active
+        // recording under .pending, without requiring Stop or counting later work.
+        let activeRoot = root.appendingPathComponent("active-regression")
+        let activeStart = started.addingTimeInterval(3600)
+        let active = try RecordingWriter(root: SessionFiles.pendingRoot(in: activeRoot),
+                                         id: UUID().uuidString, startedAt: activeStart)
+        try active.selectAssignment(a, at: 0)
+        active.append([MouseSummary(start: 0, end: 2100, distance: 0, events: 0,
+                                    secondsSinceMovement: nil, activityPhase: "work")])
+        try active.selectAssignment(.none, at: 2100)
+        let completedAt = activeStart.addingTimeInterval(2100)
+        let activeTotal = try SavedSession.totalTaskWork(project: a.projectID!, task: a.taskID!,
+                                                       through: completedAt, root: activeRoot)
+        precondition(activeTotal == 2100 && ProjectWorkTotals.duration(activeTotal) == "0h 35min")
+        try active.selectAssignment(a, at: 2200)
+        active.append([MouseSummary(start: 2100, end: 2400, distance: 0, events: 0,
+                                    secondsSinceMovement: nil, activityPhase: "work")])
+        try active.finish(startedAt: activeStart, duration: 2400, reason: "test")
+        _ = try SessionFiles.retainRecording(active.folder, duration: 2400, root: activeRoot)
+        let retainedTotal = try SavedSession.totalTaskWork(project: a.projectID!, task: a.taskID!,
+                                                         through: completedAt, root: activeRoot)
+        precondition(retainedTotal == activeTotal, "Moving to saved history must preserve the completion total")
+                let archiveRoot = root.appendingPathComponent("archived-copy")
         try fm.createDirectory(at: archiveRoot, withIntermediateDirectories: true)
         let archivedFolder = archiveRoot.appendingPathComponent(writer.folder.lastPathComponent)
         try fm.copyItem(at: writer.folder, to: archivedFolder)
