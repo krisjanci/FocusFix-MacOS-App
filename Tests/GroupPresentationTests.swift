@@ -85,6 +85,17 @@ import CoreGraphics
         precondition(panels.expanded == .groups)
         panels.close()
         precondition(panels.expanded == nil && panels.sheet == nil)
-        print("Shared group selection, access states, tied and zero-score podium rules, and screen-clamped expansion passed")
+        panels.toggle(.toDo, canExpand: true)
+        precondition(panels.expanded == .toDo && panels.sheet == nil)
+        panels.adapt(canExpand: false)
+        precondition(panels.expanded == nil && panels.sheet == .toDo)
+        panels.toggle(.toDo, canExpand: false)
+        precondition(panels.expanded == nil && panels.sheet == nil)
+        panels.toggle(.groups, canExpand: true)
+        panels.toggle(.toDo, canExpand: true)
+        precondition(panels.expanded == .toDo && panels.sheet == nil)
+        panels.close()
+        precondition(panels.expanded == nil && panels.sheet == nil)
+                print("Shared group selection, access states, tied and zero-score podium rules, and screen-clamped expansion passed")
     }
 }
