@@ -14,21 +14,21 @@ struct TaskCalendarView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Button(action: close) { Image(systemName: "arrow.left").frame(width: 28, height: 22) }
-                    .accessibilityLabel("Back to timer")
+                    .buttonPressFeedback().accessibilityLabel("Back to timer")
                 Text("Calendar").font(.system(size: 23, weight: .semibold, design: .rounded))
                 Spacer()
                 Button("Today") {
                     month = Date(); selectedDay = calendar.startOfDay(for: Date()); showTasks()
-                }
+                }.buttonPressFeedback()
             }
             HStack {
                 Button { moveMonth(-1) } label: { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Previous month")
+                    .buttonPressFeedback().accessibilityLabel("Previous month")
                 Spacer()
                 Text(month.formatted(.dateTime.month(.wide).year())).font(.headline)
                 Spacer()
                 Button { moveMonth(1) } label: { Image(systemName: "chevron.right") }
-                    .accessibilityLabel("Next month")
+                    .buttonPressFeedback().accessibilityLabel("Next month")
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
                 ForEach(0..<7, id: \.self) { offset in
@@ -50,7 +50,6 @@ struct TaskCalendarView: View {
             }
             Spacer(minLength: 0)
         }
-        .buttonPressFeedback()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -81,7 +80,7 @@ struct TaskCalendarView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).buttonPressFeedback()
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
         .accessibilityValue("\(due.count) incomplete tasks" + (today ? ", today" : "") + (selected ? ", selected" : ""))
         .help(due.isEmpty ? "No tasks due" : due.map { $0.task.title + " · " + $0.project.name }.joined(separator: "\n"))
