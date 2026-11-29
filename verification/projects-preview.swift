@@ -65,6 +65,7 @@ import AppKit
 
 struct ProjectsPreview: View {
     @StateObject private var tracker = ActivityTracker()
+    @StateObject private var taskDetails = TaskDetailsPresentation()
     @State private var dark = false
     @State private var reducedMotion = false
     @State private var panel = false
@@ -134,7 +135,9 @@ struct ProjectsPreview: View {
                 }
                 .onPreferenceChange(BrowsedProjectTintKey.self) { browsedProjectTint = $0 }
             if panel { Divider(); Text("Independent side panel").frame(width: 280) }
-        }.preferredColorScheme(dark ? .dark : .light)
+        }.environmentObject(taskDetails)
+            .background(TaskPopupWindowHost(presentation: taskDetails, store: PreviewProjects.store, tracker: tracker, onStart: { tasks = false }))
+            .preferredColorScheme(dark ? .dark : .light)
             .overlay {
                 if showingGuide { ReorderingGuidePreview(close: { showingGuide = false }).padding(30).background(Color(nsColor: .windowBackgroundColor)) }
             }
@@ -178,7 +181,10 @@ final class ProjectsPreviewDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationWillTerminate(_ notification: Notification) { try? FileManager.default.removeItem(at: PreviewProjects.root) }
 }
+#if !FOCUSFIX_TASK_DETAILS_VERIFICATION
 @main struct ProjectsPreviewApp: App {
     @NSApplicationDelegateAdaptor(ProjectsPreviewDelegate.self) private var delegate
     var body: some Scene { WindowGroup("FocusFix Projects Preview") { ProjectsPreview() }.windowResizability(.contentSize) }
 }
+
+#endif
