@@ -145,9 +145,13 @@ struct TaskPopupWindowHost: NSViewRepresentable {
                 panel.contentView = host; hosting = host; popup = panel
                 parent.addChildWindow(panel, ordered: .above)
                 panel.makeKeyAndOrderFront(nil)
-            } else { hosting?.rootView = card }
+            } else if hosting?.rootView.size != size {
+                // Keep the hosted tree alive during selection changes; replacing
+                // its root outside the animation transaction can cancel the swipe.
+                hosting?.rootView = card
+            }
             popup?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            popup?.setFrame(frame, display: true)
+            if popup?.frame != frame { popup?.setFrame(frame, display: true) }
         }
         private func hide() {
             guard let popup else { return }
