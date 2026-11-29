@@ -98,7 +98,7 @@ struct TaskToDoPanel: View {
     @Binding var selectedDay: Date?
     let close: () -> Void
     let onStart: () -> Void
-    @State private var detail: ScheduledProjectTask?
+    @EnvironmentObject private var taskDetails: TaskDetailsPresentation
     @State private var error: String?
     private var entries: [ScheduledProjectTask] { TaskSchedule.entries(in: store.projects, on: selectedDay) }
 
@@ -148,10 +148,7 @@ struct TaskToDoPanel: View {
             }
         }
         .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .sheet(item: $detail) { entry in
-            ProjectTaskDetails(store: store, tracker: tracker, projectID: entry.project.id,
-                               task: entry.task, onStart: onStart)
-        }
+
     }
 
     private func taskRow(_ entry: ScheduledProjectTask) -> some View {
@@ -162,7 +159,7 @@ struct TaskToDoPanel: View {
                 catch { self.error = error.localizedDescription }
             } label: { Image(systemName: "circle").font(.system(size: 18)).foregroundStyle(.secondary) }
                 .buttonStyle(.plain).accessibilityLabel("Complete \(entry.task.title)")
-            Button { detail = entry } label: {
+            Button { taskDetails.show(projectID: entry.project.id, taskID: entry.task.id, store: store) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(entry.task.title).font(.callout).fixedSize(horizontal: false, vertical: true)
