@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var editingActivity = false
     @ObservedObject var social = SocialController.shared
     @State private var panels = CollectorPanelSelection()
+    @StateObject private var taskDetails = TaskDetailsPresentation()
     @ObservedObject private var badges = BadgeController.shared
     @State private var collectorWindow: NSWindow?
     @State private var collectorHeight: CGFloat = 620
@@ -57,6 +58,8 @@ struct ContentView: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .windowBackgroundColor))
         .clipped()
+        .environmentObject(taskDetails)
+        .background(TaskPopupWindowHost(presentation: taskDetails, store: projects, tracker: tracker, onStart: returnToTimer))
         .modifier(BadgeCelebrationHost(badges: badges, showsCelebration: panels.sheet == nil &&
             !sharingPresented && !editingConditions && !editingActivity &&
             !tracker.recordingNoticePresented && !tracker.breakSetupPresented &&
@@ -104,6 +107,7 @@ struct ContentView: View {
     }
 
     private func returnToTimer() {
+        guard taskDetails.close() else { return }
         page = .timer
         if panels.expanded == .toDo || panels.sheet == .toDo { panels.close() }
     }
@@ -349,45 +353,38 @@ struct ContentView: View {
                 }
             }
 
-            HStack {
+            CollectorFooter(openSessions: { openWindow(id: "sessions") }) {
                 if !showingCalendar {
-                Button { togglePanel(.groups) } label: {
-                    HStack(spacing: 6) {
-                        Label(panels.expanded == .groups ? "Hide people" : "Groups", systemImage: "person.2")
-                        if !social.invitations.isEmpty {
-                            Circle().fill(.red).frame(width: 7, height: 7)
-                                .accessibilityLabel("\(social.invitations.count) pending invitations")
+                    Button { togglePanel(.groups) } label: {
+                        HStack(spacing: 6) {
+                            Label(panels.expanded == .groups ? "Hide people" : "Groups", systemImage: "person.2")
+                            if !social.invitations.isEmpty {
+                                Circle().fill(.red).frame(width: 7, height: 7)
+                                    .accessibilityLabel("\(social.invitations.count) pending invitations")
+                            }
                         }
-                    }
-                }.buttonPressFeedback().buttonStyle(.plain).foregroundStyle(.secondary)
-                    .accessibilityLabel((panels.expanded == .groups ? "Collapse People panel" : "Expand group People panel") + (social.invitations.isEmpty ? "" : ", \(social.invitations.count) pending group invitations"))
-                    .help("Show people in your selected group")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonPressFeedback().buttonStyle(.plain).foregroundStyle(.secondary)
+                        .accessibilityLabel((panels.expanded == .groups ? "Collapse People panel" : "Expand group People panel") + (social.invitations.isEmpty ? "" : ", \(social.invitations.count) pending group invitations"))
+                        .help("Show people in your selected group")
                 }
-                if showingCalendar { Spacer() }
-                Button { openWindow(id: "sessions") } label: {
-                    Image(systemName: "folder").accessibilityLabel("Sessions")
-                }.buttonPressFeedback().controlSize(.large)
+            } trailing: {
                 if showingCalendar {
                     Button { togglePanel(.toDo) } label: {
                         Label("To-Do List", systemImage: "checklist")
                     }.buttonPressFeedback().buttonStyle(.plain)
                         .foregroundStyle(panels.expanded == .toDo || panels.sheet == .toDo ? teal : Color.secondary)
                         .accessibilityLabel(panels.expanded == .toDo || panels.sheet == .toDo ? "Collapse To-Do List" : "Expand To-Do List")
-                        .frame(maxWidth: .infinity, alignment: .trailing)
                 } else {
-                Button { togglePanel(.analytics) } label: {
-                    HStack(spacing: 6) {
-                        Label("Analytics", systemImage: "chart.bar.xaxis")
-                        if badges.hasUnread { BadgeUnreadDot() }
-                    }
-                    .anchorPreference(key: AnalyticsBadgeAnchor.self, value: .bounds) { $0 }
-                }.buttonPressFeedback()
-                .buttonStyle(.plain)
-                .foregroundStyle(panels.expanded == .analytics ? teal : Color.secondary)
-                .accessibilityLabel((panels.expanded == .analytics ? "Collapse Analytics panel" : "Expand Analytics panel") + (badges.hasUnread ? ", new badges" : ""))
-                .help("Analytics")
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                    Button { togglePanel(.analytics) } label: {
+                        HStack(spacing: 6) {
+                            Label("Analytics", systemImage: "chart.bar.xaxis")
+                            if badges.hasUnread { BadgeUnreadDot() }
+                        }
+                        .anchorPreference(key: AnalyticsBadgeAnchor.self, value: .bounds) { $0 }
+                    }.buttonPressFeedback().buttonStyle(.plain)
+                        .foregroundStyle(panels.expanded == .analytics ? teal : Color.secondary)
+                        .accessibilityLabel((panels.expanded == .analytics ? "Collapse Analytics panel" : "Expand Analytics panel") + (badges.hasUnread ? ", new badges" : ""))
+                        .help("Analytics")
                 }
             }
         }
