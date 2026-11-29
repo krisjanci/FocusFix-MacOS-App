@@ -7,9 +7,6 @@ enum LeaderboardMetric: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { self == .work ? "Work streak" : "Healthy habits" }
     var scoreTitle: String { self == .work ? "DAY STREAK" : "DAY STREAK" }
-    var explanation: String {
-        self == .work ? "Current streaks since joining: 60 minutes of declared work earns a day. Completed weekends count too; missed weekends are optional. An unprotected missed weekday resets the streak to 0." : "Current streaks since joining: a completed 1-minute break earns a day. Completed weekends count too; missed weekends are optional. An unprotected missed weekday resets the streak to 0."
-    }
     func score(_ member: SocialMember) -> Int { self == .work ? (member.workStreak ?? 0) : (member.habitsStreak ?? 0) }
     func rank(_ member: SocialMember) -> Int { self == .work ? (member.workStreakRank ?? 0) : (member.habitsStreakRank ?? 0) }
     func sorted(_ members: [SocialMember]) -> [SocialMember] {
