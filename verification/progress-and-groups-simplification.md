@@ -1,7 +1,7 @@
 # Progress and groups simplification
 
-Verified locally on November 28, 2026. No hosted migration or release deployment
-was performed.
+Initial UI verification was performed locally on November 28, 2026, before
+hosted deployment. Subsequent server deployment is recorded below.
 
 ## Behavior
 
@@ -40,9 +40,13 @@ and completed progress cards, and the flame → calendar → information popover
 The final member remained readable above the fade and Refresh stayed visible.
 The collector's full live recording flow was not opened or modified for this QA.
 
-## Hosted follow-up
+## Hosted deployment follow-up
 
-Apply `supabase/migrations/202611280001_account_wide_streaks.sql` after the existing
-migrations to activate account-wide streaks on the hosted service. Building the
-desktop app alone does not change hosted scoring. See `supabase/CURRENT-STREAKS.md`
-for compatibility, cache invalidation, and rollback guidance.
+The account-wide streak migration and the five missing 2026-11-26 prerequisites
+were subsequently deployed to the configured FocusFix project before Build 13.
+A whitespace-sensitive guard in the changed-day migration was fixed and covered
+with an unindented, compact-loop regression. All 17 checked function bodies
+matched source, access controls passed, and rollback-only live checks verified
+carryover, real join/leave/rejoin RPCs, ranks, compact sync and outsider isolation.
+The temporary fixtures were confirmed removed by rollback. See
+`verification/build13-server-migration.json` and `supabase/CURRENT-STREAKS.md`.
