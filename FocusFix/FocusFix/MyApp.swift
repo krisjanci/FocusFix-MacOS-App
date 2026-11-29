@@ -31,6 +31,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @StateObject private var research = ResearchSharingController.shared
     @StateObject private var development = DevelopmentSharingController.shared
     @State private var launchFinished = false
+    // Fill the menu bar with the tightly cropped brand mark, leaving 1 point per edge.
+    private static let menuBarLogo: NSImage = {
+        let image = NSImage(named: "MenuBarLogo")!.copy() as! NSImage
+        let side = NSStatusBar.system.thickness - 2
+        image.size = NSSize(width: side, height: side)
+        image.isTemplate = false
+        return image
+    }()
     // Create the main window, session/test windows and menu bar, applying the remembered appearance.
     var body: some Scene {
         Window("FocusFix", id: "collector") {
@@ -55,8 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MenuBarExtra {
             RecordingMenu(tracker: tracker, launch: launch)
         } label: {
-            Label(tracker.breakPhase != .work && tracker.isRecording ? "FocusFix on break" : tracker.isRecording ? "FocusFix recording" : "FocusFix",
-                  systemImage: tracker.breakPhase != .work && tracker.isRecording ? "leaf.fill" : tracker.isRecording ? "record.circle.fill" : "pause.circle")
+            Label {
+                Text(tracker.breakPhase != .work && tracker.isRecording ? "FocusFix on break" : tracker.isRecording ? "FocusFix recording" : "FocusFix")
+            } icon: {
+                Image(nsImage: Self.menuBarLogo).renderingMode(.original)
+            }
         }
     }
 }
