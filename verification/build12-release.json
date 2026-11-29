@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-28",
+  "version": "1.0",
+  "build": 12,
+  "source_revision": "184aa9975e5d917c093594d713f3c365c9600625",
+  "tag": "notarized-2026-11-28-build12",
+  "release_url": "https://github.com/krisjanci/FocusFix-MacOS-App/releases/tag/notarized-2026-11-28-build12",
+  "release_workflow": {
+    "id": 46216793825,
+    "conclusion": "success"
+  },
+  "notarization": {
+    "job_id": "d07b3f77-aaca-47bc-ac52-b0338ee9dc39",
+    "status": "Accepted",
+    "ticket": "stapled and validated"
+  },
+  "checks": {
+    "app_test_groups": 53,
+    "app_tests": "passed; final 12 groups rerun outside the sandbox to permit SwiftUI compiler plugins",
+    "service_tests": "passed (10 tests)",
+    "database_tests": "passed",
+    "native_task_details": "passed: mouse selection in both panes, nonmodal left alignment, chronology animations, draft flush, native wheels and scrolling, centered folder, compact fallback, light/dark layout",
+    "universal_release_archive": "passed (arm64 and x86_64)",
+    "content": "passed",
+    "signature": "valid Developer ID Application with hardened runtime and secure timestamp",
+    "gatekeeper": "accepted: Notarized Developer ID",
+    "public_latest_download": "SHA-256 matches the verified package",
+    "public_source_archive": "all 325 source files match public Git blob hashes at the release revision"
+  },
+  "assets_sha256": {
+    "FocusFix-macOS.zip": "459b806df0ab9c9731ee2f4fffe399bfb38b0969831f079a68ec9fd21a0dfcbe",
+    "FocusFix-source.zip": "039de27e109bf6edd7ec5bd948a3533b95f5cb8c9736d2cae7ff233f5abd62ec",
+    "LICENSE.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "SOURCE-REVISION.txt": "4c1f2e53b54a70a74bbeba325dbb8a49d7e16a790a3b421dc487a900de71c5fd",
+    "SHA256SUMS.txt": "23badafa37a1450c2c2415318eddcb42ed4a3fbd1110742a9c6ff0e3f6d31f86"
+  },
+  "limitations": [
+    "No fresh-Mac hardware run for this build.",
+    "The 35-minute completion fix uses synthetic recorded-history regression tests; no real 35-minute recording was performed.",
+    "Detailed recording sharing and research collection remain disabled."
+  ],
+  "distribution": "GitHub latest release; the existing website latest-download link resolves to Build 12."
+}
