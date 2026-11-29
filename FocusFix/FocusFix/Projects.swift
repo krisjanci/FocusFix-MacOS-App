@@ -28,6 +28,12 @@ nonisolated struct TaskDeadline: Codable, Equatable, Comparable {
         year = parts.year!; month = parts.month!; day = parts.day!
         hour = includesTime ? parts.hour : nil; minute = includesTime ? parts.minute : nil
     }
+    mutating func setCalendarDate(year: Int? = nil, month: Int? = nil, day: Int? = nil) {
+        self.year = year ?? self.year; self.month = month ?? self.month
+        let first = Self.calendar.date(from: DateComponents(year: self.year, month: self.month, day: 1))!
+        let count = Self.calendar.range(of: .day, in: .month, for: first)!.count
+        self.day = min(count, day ?? self.day)
+    }
     var date: Date {
         Self.calendar.date(from: DateComponents(year: year, month: month, day: day,
                                                hour: hour ?? 0, minute: minute ?? 0))!
