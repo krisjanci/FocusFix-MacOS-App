@@ -144,21 +144,3 @@ struct GroupLeaderboard: View {
     }
 
 }
-
-struct GroupHeading: View {
-    let group: SocialGroup
-    var compact = false
-    var metric: LeaderboardMetric = .work
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !compact { Text("YOUR GROUP").font(.system(size: 9, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary) }
-            Text(group.name).font(.system(size: 21, weight: .semibold, design: .rounded)).lineLimit(2)
-            HStack(spacing: 6) {
-                Label("\(group.members.count) / \(SocialGroup.capacity) people", systemImage: "person.2")
-                if group.members.count >= SocialGroup.capacity { Text("· Full") }
-                Spacer()
-                Text("CURRENT STREAK").font(.system(size: 9, weight: .medium)).tracking(0.7)
-            }.font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
