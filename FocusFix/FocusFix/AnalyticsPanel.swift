@@ -30,8 +30,15 @@ struct AnalyticsPanel: View {
                     collection
                 } else {
                     Text("Your focus, over time").font(.title2.weight(.semibold))
-                    graphs
-                    Spacer(minLength: 0)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // Charts use the remaining space; the header and Badges stay visible.
+                    GeometryReader { geometry in
+                        ScrollView {
+                            graphs(chartHeight: max(32, min(100, geometry.size.height / 4)))
+                                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                    }
                     Button { openBadges() } label: {
                         HStack {
                             Label("Badges", systemImage: "seal")
@@ -53,16 +60,20 @@ struct AnalyticsPanel: View {
                 Button { selectedBadge = nil } label: {
                     Color(nsColor: .windowBackgroundColor).opacity(0.78).contentShape(Rectangle())
                 }.buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Dismiss badge details")
-                VStack(spacing: 12) {
-                    VStack(spacing: 12) {
-                        BadgeArtwork(badge: badge, earned: badges.isEarned(badge)).frame(width: 240, height: 240)
-                        Text(badge.name).font(.title2.weight(.semibold))
-                        Text(badges.isEarned(badge) ? badge.description : badge.requirement)
-                            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        if !badges.isEarned(badge) { Label("Locked", systemImage: "lock.fill").font(.caption) }
-                    }.allowsHitTesting(false).accessibilityElement(children: .combine)
-                    if badges.isEarned(badge) { BadgeLinkedInButton(badge: badge) }
+                ViewThatFits(in: .vertical) {
+                    badgeDetails(badge).fixedSize(horizontal: false, vertical: true)
+                    ScrollView { badgeDetails(badge) }
+                        .scrollBounceBehavior(.basedOnSize)
                 }.padding(20)
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button { selectedBadge = nil } label: { Image(systemName: "xmark") }
+                            .buttonStyle(.plain).help("Close badge details")
+                            .accessibilityLabel("Close badge details")
+                    }
+                    Spacer(minLength: 0)
+                }.padding(12)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -79,6 +90,18 @@ struct AnalyticsPanel: View {
     private func openBadges() {
         selectedBadge = nil; showingBadges = true
         badges.openCollection()
+    }
+    private func badgeDetails(_ badge: FocusBadge) -> some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 12) {
+                BadgeArtwork(badge: badge, earned: badges.isEarned(badge)).frame(width: 240, height: 240)
+                Text(badge.name).font(.title2.weight(.semibold))
+                Text(badges.isEarned(badge) ? badge.description : badge.requirement)
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if !badges.isEarned(badge) { Label("Locked", systemImage: "lock.fill").font(.caption) }
+            }.allowsHitTesting(false).accessibilityElement(children: .combine)
+            if badges.isEarned(badge) { BadgeLinkedInButton(badge: badge) }
+        }
     }
     private var collection: some View {
         ScrollView {
@@ -105,7 +128,7 @@ struct AnalyticsPanel: View {
         }
     }
     // Illustrative artwork only; badge data does not enable graph analytics.
-    private var graphs: some View {
+    private func graphs(chartHeight: CGFloat) -> some View {
             ZStack {
                 VStack(spacing: 20) {
                     VStack(alignment: .leading, spacing: 16) {
@@ -113,9 +136,9 @@ struct AnalyticsPanel: View {
                         HStack(alignment: .bottom, spacing: 12) {
                             ForEach(Array([0.35, 0.62, 0.48, 0.85, 0.57, 0.72, 0.94].enumerated()), id: \.offset) { _, height in
                                 RoundedRectangle(cornerRadius: 5)
-                                    .fill(teal.opacity(0.7)).frame(height: height * 100)
+                                    .fill(teal.opacity(0.7)).frame(height: height * chartHeight)
                             }
-                        }.frame(height: 100, alignment: .bottom)
+                        }.frame(height: chartHeight, alignment: .bottom)
                     }
                     .padding(20).background(teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
                     VStack(alignment: .leading, spacing: 16) {
@@ -131,7 +154,7 @@ struct AnalyticsPanel: View {
                                               control1: CGPoint(x: width * 0.7, y: height * 0.05),
                                               control2: CGPoint(x: width * 0.8, y: height * 0.7))
                             }.stroke(teal, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        }.frame(height: 95)
+                        }.frame(height: chartHeight)
                     }
                     .padding(20).background(teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
                 }
