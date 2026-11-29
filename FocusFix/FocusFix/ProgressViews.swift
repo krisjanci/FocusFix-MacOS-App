@@ -10,15 +10,10 @@ struct DailyProgressCard: View {
             let calendar = DailyProgress.calendar()
             let progress = tracker.dailyProgress
             let day = progress.day(at: context.date, calendar: calendar)
-            let streak = progress.streak(at: context.date, calendar: calendar)
-            let weekend = DailyProgress.isWeekend(context.date, calendar: calendar)
             let complete = day.workSeconds >= DailyProgress.goalSeconds
-            DailyProgressDisplay(workMinutes: Int(day.workSeconds / 60), streak: streak,
-                breakCount: day.completedBreakIDs.count, weekend: weekend, complete: complete,
-                recharged: tracker.rechargeDate.map {
-                    calendar.isDate($0, inSameDayAs: context.date) && context.date.timeIntervalSince($0) < 20
-                } ?? false, notice: tracker.progressNotice ?? (social.declaredWorkSyncHeld ? "Work progress is waiting to sync." : nil), workSeconds: day.workSeconds,
-                freezes: progress.tokensRemaining(at: context.date, calendar: calendar), pending: social.pendingConfirmation,
+            DailyProgressDisplay(workMinutes: Int(day.workSeconds / 60), complete: complete,
+                workSeconds: day.workSeconds,
+                freezes: progress.tokensRemaining(at: context.date, calendar: calendar),
                 active: tracker.isRecording && tracker.userContext == .work && tracker.breakPhase == .work)
                 .onChange(of: DailyProgress.key(for: context.date, calendar: calendar)) { _, _ in
                     tracker.reconcileProgress()
@@ -30,15 +25,9 @@ struct DailyProgressCard: View {
 
 struct DailyProgressDisplay: View {
     let workMinutes: Int
-    let streak: Int
-    let breakCount: Int
-    var weekend = false
     var complete = false
-    var recharged = false
-    var notice: String? = nil
     var workSeconds: Double = 0
     var freezes = 3
-    var pending = false
     var active = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let teal = Color(red: 0.02, green: 0.60, blue: 0.54)
@@ -79,31 +68,8 @@ struct DailyProgressDisplay: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Daily work goal")
                 .accessibilityValue("\(workMinutes) of 60 minutes")
-            HStack {
-                Label(streak > 0 ? "\(streak)-day streak" : "Start a new streak",
-                      systemImage: "flame")
-                Spacer()
-                Label(breakCount > 0 ? "Healthy habit complete" : "Take a 1-min break", systemImage: "leaf")
-            }
-            .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Label("\(freezes) / 3 freezes this month", systemImage: "snowflake")
-                Spacer()
-                if pending { Text("Pending sync") }
-            }.font(.caption).foregroundStyle(.secondary)
-            if complete {
-                Text("Daily goal complete. Nice work!").font(.caption).foregroundStyle(teal)
-            }
-            if recharged {
-                Text("You made time to recharge.").font(.caption).foregroundStyle(teal)
-            }
-            if weekend {
-                Text("Weekends are optional. Completing today’s goal still adds a streak day.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let notice {
-                Text(notice).font(.caption).foregroundStyle(.secondary)
-            }
+            Label("\(freezes) / 3 freezes this month", systemImage: "snowflake")
+                .font(.caption).foregroundStyle(.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -153,6 +119,7 @@ struct WorkStreakBadge: View {
 private struct WorkStreakCalendar: View {
     @ObservedObject var tracker: ActivityTracker
     @State private var month = Date()
+    @State private var explanationPresented = false
     @Environment(\.dismiss) private var dismiss
     private let calendar = DailyProgress.calendar()
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
@@ -168,12 +135,16 @@ private struct WorkStreakCalendar: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     Text("Work streak").font(.headline)
+                    Button { explanationPresented.toggle() } label: {
+                        Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain).help("How streaks work")
+                    .accessibilityLabel("How streaks work")
+                    .popover(isPresented: $explanationPresented) { StreakExplanationView() }
                     Spacer()
                     Button { dismiss() } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).accessibilityLabel("Close work streak calendar")
                 }
-                Text("60 minutes of declared work earns a streak day.")
-                    .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button { moveMonth(-1, joined: joined, today: today) } label: { Image(systemName: "chevron.left") }
                         .accessibilityLabel("Previous month")
@@ -201,17 +172,6 @@ private struct WorkStreakCalendar: View {
                         }
                     }
                 }
-                HStack(spacing: 18) {
-                    HStack(spacing: 5) {
-                        calendarFlame
-                        Text("Goal met")
-                    }
-                    Label("Freeze used", systemImage: "snowflake").foregroundStyle(.blue)
-                }.font(.caption)
-                Label("Joined FocusFix · \(joined.formatted(date: .abbreviated, time: .omitted))", systemImage: "flag.fill")
-                    .font(.caption).foregroundStyle(.teal)
-                Text("Missed weekends are optional and use no freezes.")
-                    .font(.caption).foregroundStyle(.secondary)
                 if !calendar.isDate(start, equalTo: today, toGranularity: .month) {
                     Button("Back to this month") { month = today }.font(.caption)
                 }
