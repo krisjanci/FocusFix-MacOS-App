@@ -25,6 +25,14 @@ try {
     $$;
   `);
   for (const file of (await readdir(new URL('../migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort()) {
+    if (file === '202611260003_reconcile_only_changed_work_days.sql') {
+      // Production's older helper was pasted without indentation. Replay that
+      // format so migration guards cannot depend on the source file's spaces.
+      const { rows } = await db.query("select pg_get_functiondef('public.sync_declared_work(jsonb,text)'::regprocedure) definition");
+      const unindented = rows[0].definition.replace(/^[ \t]+/gm, '');
+      const compactTail = unindented.replace(/(ack:=ack \|\| jsonb_build_array\(jsonb_build_object\('segmentID',sid,'revision',rev\)\);)\s+end loop;/g, '$1 end loop;');
+      await db.exec(compactTail);
+    }
     await db.exec(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
   await db.exec(await readFile(new URL('development-sharing.sql', import.meta.url), 'utf8'));
@@ -36,6 +44,7 @@ try {
   console.log('Rollback-only invitation, admin and habit verification passed locally.');
   await db.exec(await readFile(new URL('work-streaks.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('account-streaks.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('account-streaks-live.sql', import.meta.url), 'utf8'));
   console.log('Account streak carryover, shared caches, ranks and privacy passed.');
   console.log('Current work streaks: decay, freezes, thaw, weekends, month boundary, inactive member ranks and private helpers passed.');
   await db.exec(await readFile(new URL('group-capacity.sql', import.meta.url), 'utf8'));
