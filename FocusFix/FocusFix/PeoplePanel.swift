@@ -2,7 +2,6 @@ import SwiftUI
 
 struct GroupAccessCard: View {
     let state: GroupAccessState
-    let pending: Bool
     let notice: String?
     let signIn: () -> Void
     let enable: () -> Void
@@ -25,8 +24,6 @@ struct GroupAccessCard: View {
                 Text("Progress sync enabled").font(.caption)
             case .enabled:
                 Label("Progress sync enabled", systemImage: "checkmark.circle.fill").font(.caption.weight(.medium))
-                Text("Shared progress updates every 4 hours. Refresh groups to update now.").font(.caption)
-                if pending { Text("Recent progress is waiting to sync.").font(.caption) }
             case .offline:
                 Label("Progress sync enabled · Retry needed", systemImage: "arrow.triangle.2.circlepath").font(.callout.weight(.medium))
                 Text("Your pending progress is kept on this Mac. Showing your most recently saved groups.")
@@ -48,19 +45,6 @@ struct GroupSelectionControls: View {
     @Binding var showingChat: Bool
     var body: some View {
         VStack(spacing: 12) {
-            if social.groups.count > 1 {
-                Picker("Selected group", selection: Binding(get: { social.selectedGroup?.id }, set: { id in
-                    guard let id else { return }
-                    let userID = social.userID
-                    // Native pickers can write their binding during a SwiftUI update.
-                    Task { @MainActor in
-                        guard social.userID == userID else { return }
-                        social.selectGroup(id)
-                    }
-                })) {
-                    ForEach(social.groups) { Text($0.name).tag(Optional($0.id)) }
-                }.labelsHidden()
-            }
             Picker("Group section", selection: Binding(get: { showingChat ? "chat" : social.selection.metric.rawValue }, set: { section in
                 let userID = social.userID
                 Task { @MainActor in
@@ -91,67 +75,188 @@ struct GroupChatComingSoon: View {
 
 struct PeoplePanel: View {
     @ObservedObject var social: SocialController
-    let close: () -> Void
-    @Environment(\.openWindow) private var openWindow
+    let close: (() -> Void)?
     @State private var profilePresented = false
     @State private var showingChat = false
+    @State private var selectorExpanded = false
+    @State private var route: Route = .overview
+
+    private enum Route: Hashable {
+        case overview, add, manage(UUID)
+    }
+
+    private struct ScrollLocation: Hashable {
+        let route: Route
+        let groupID: UUID?
+        let section: String
+        let selectorExpanded: Bool
+    }
+
+    private var canUseGroups: Bool {
+        ![.signedOut, .disabled, .unavailable].contains(social.accessState)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("PEOPLE").font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
-                Spacer()
-                Button(action: close) { Image(systemName: "sidebar.right") }.buttonPressFeedback()
-                    .buttonStyle(.plain).help("Collapse People").accessibilityLabel("Collapse People")
+            header
+            if route == .overview, canUseGroups, social.selectedGroup != nil {
+                GroupSelectionControls(social: social, showingChat: $showingChat)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let notice = social.invitationNotice {
-                        Text(notice).font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 16) {
+                    switch route {
+                    case .overview:
+                        overview
+                    case .add:
+                        GroupCreationContent(social: social, done: returnToOverview)
+                    case .manage(let id):
+                        GroupManagementContent(social: social, groupID: id, done: returnToOverview)
+                            .id(id)
                     }
-                    if !social.invitations.isEmpty { InvitationInbox(social: social) }
-                    if [.signedOut, .disabled, .unavailable].contains(social.accessState) {
-                        accessCard.padding(.top, 12)
-                    } else {
-                        if let group = social.selectedGroup {
-                            GroupHeading(group: group, compact: true, metric: social.selection.metric)
-                            GroupSelectionControls(social: social, showingChat: $showingChat)
-                            if showingChat {
-                                GroupChatComingSoon()
-                            } else {
-                                Text(social.selection.metric.explanation).font(.caption).foregroundStyle(.secondary)
-                                GroupLeaderboard(group: group, metric: social.selection.metric, currentUser: social.userID, scrolls: false)
-                            }
-                        } else if social.accessState == .loading {
-                            accessCard
-                            Spacer()
-                        } else {
-                            Label(social.syncFailed ? "Connect to load your groups" : "Your first group", systemImage: "person.2").font(.headline)
-                            Text("Create a private group or enter an invite code. Each group has room for 50 people.")
-                                .font(.callout).foregroundStyle(.secondary)
-                            Button("Create or join a group") { openWindow(id: "groups") }.buttonPressFeedback()
-                            Spacer()
-                        }
-                        if social.accessState != .loading { accessCard }
-                        HStack {
-                            Button("Manage groups") { openWindow(id: "groups") }.buttonPressFeedback()
-                            Spacer()
-                            Button { Task { await social.retry() } } label: { Image(systemName: "arrow.clockwise") }.buttonPressFeedback()
-                                .accessibilityLabel("Refresh groups").help("Refresh groups").disabled(social.busy)
-                        }.font(.caption)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 20)
+            }
+            .id(ScrollLocation(route: route, groupID: social.selectedGroup?.id,
+                               section: showingChat ? "chat" : social.selection.metric.rawValue,
+                               selectorExpanded: selectorExpanded))
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [Color(nsColor: .controlBackgroundColor).opacity(0), Color(nsColor: .controlBackgroundColor)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 24).allowsHitTesting(false).accessibilityHidden(true)
+            }
+            if canUseGroups {
+                footer
             }
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .controlBackgroundColor)).tint(.teal)
         .sheet(isPresented: $profilePresented) { SharingView() }
-        .onChange(of: social.userID) { _, _ in showingChat = false }
+        .onChange(of: social.userID) { _, _ in
+            showingChat = false
+            returnToOverview()
+        }
+        .onChange(of: social.selectedGroup?.id) { _, _ in selectorExpanded = false }
         .background(GroupSyncVisibility().frame(width: 0, height: 0))
         .task { social.start() }
     }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if route != .overview {
+                Button(action: returnToOverview) { Image(systemName: "chevron.left") }
+                    .buttonStyle(.plain).help("Back to group").accessibilityLabel("Back to group")
+                    .padding(.top, 5)
+                Text(route == .add ? "Create or join" : "Manage group").font(.headline)
+            } else if let group = social.selectedGroup, canUseGroups {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button { selectorExpanded.toggle() } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(group.name).font(.system(size: 21, weight: .semibold, design: .rounded)).lineLimit(2)
+                            Image(systemName: selectorExpanded ? "chevron.up" : "chevron.down")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help("Switch or manage groups")
+                    .accessibilityLabel("\(group.name), switch or manage groups")
+                    .accessibilityValue(selectorExpanded ? "Expanded" : "Collapsed")
+                    Label("\(group.members.count) / \(SocialGroup.capacity) people", systemImage: "person.2")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Groups").font(.headline)
+            }
+            Spacer(minLength: 0)
+            if let close {
+                Button(action: close) { Image(systemName: "sidebar.right") }.buttonPressFeedback()
+                    .buttonStyle(.plain).help("Collapse groups").accessibilityLabel("Collapse groups")
+                    .padding(.top, 5)
+            }
+        }
+    }
+
+    @ViewBuilder private var overview: some View {
+        if selectorExpanded { groupSelector }
+        if let notice = social.invitationNotice {
+            Text(notice).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if !social.invitations.isEmpty { InvitationInbox(social: social) }
+        if !canUseGroups {
+            accessCard
+        } else if let group = social.selectedGroup {
+            if showingChat {
+                GroupChatComingSoon()
+            } else {
+                GroupLeaderboard(group: group, metric: social.selection.metric, currentUser: social.userID, scrolls: false)
+            }
+        } else if social.accessState == .loading {
+            ProgressView("Loading your groups…").controlSize(.small)
+        } else {
+            Text(social.syncFailed ? "Connect to load your groups" : "Your first group").font(.headline)
+            Button("Create or join a group") { route = .add }.buttonPressFeedback()
+                .disabled(social.busy)
+        }
+    }
+
+    private var groupSelector: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(social.groups) { group in
+                Button {
+                    social.selectGroup(group.id)
+                    selectorExpanded = false
+                } label: {
+                    HStack {
+                        Text(group.name).lineLimit(2)
+                        Spacer()
+                        if group.id == social.selectedGroup?.id {
+                            Image(systemName: "checkmark").foregroundStyle(.teal)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            Divider()
+            Button("Create or join") { selectorExpanded = false; route = .add }.buttonPressFeedback()
+                .padding(8)
+            if let group = social.selectedGroup {
+                Button("Manage group") { selectorExpanded = false; route = .manage(group.id) }.buttonPressFeedback()
+                    .padding(8)
+            }
+        }
+        .padding(6).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+        .disabled(social.busy)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let notice = social.notice {
+                Text(notice).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Label(social.syncFailed ? "Sync needs attention" : "Progress sync enabled",
+                      systemImage: social.syncFailed ? "exclamationmark.circle" : "checkmark.circle.fill")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if social.busy { ProgressView().controlSize(.small).accessibilityLabel("Syncing groups") }
+                Button { Task { await social.retry() } } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }.buttonPressFeedback().help("Refresh groups")
+                    .disabled(social.busy || social.userID == nil)
+            }
+        }
+    }
+
+    private func returnToOverview() {
+        route = .overview
+        selectorExpanded = false
+    }
+
     private var accessCard: some View {
-        GroupAccessCard(state: social.accessState, pending: social.pendingConfirmation, notice: social.notice,
+        GroupAccessCard(state: social.accessState, notice: social.notice,
             signIn: { profilePresented = true }, enable: { Task { await social.enable() } }, retry: { Task { await social.retry() } })
     }
 }
