@@ -91,7 +91,7 @@ struct QuickTourDemoView: View {
             .padding(22).frame(maxWidth: .infinity)
             .background(teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
             .practiceTarget(.work)
-            DailyProgressDisplay(workMinutes: tour.dailyMinutes, streak: 2, breakCount: tour.breaks,
+            DailyProgressDisplay(workMinutes: tour.dailyMinutes,
                 complete: tour.dailyMinutes == 60, workSeconds: Double(tour.dailyMinutes * 60))
                 .practiceTarget(.progress)
             HStack {
