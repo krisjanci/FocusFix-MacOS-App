@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-28",
+  "version": "1.0",
+  "build": 13,
+  "source_revision": "0411ad375324a113ab7986f7a6dce238d49aafa8",
+  "tag": "notarized-2026-11-28-build13",
+  "release_url": "https://github.com/krisjanci/FocusFix-MacOS-App/releases/tag/notarized-2026-11-28-build13",
+  "release_workflow": {
+    "id": 46225783008,
+    "conclusion": "success"
+  },
+  "server_migration": {
+    "deployed_before_publication": true,
+    "record": "verification/build13-server-migration.json",
+    "live_regressions": "passed",
+    "function_bodies_verified": 17,
+    "temporary_fixtures_rolled_back": true,
+    "unauthenticated_public_rpc_checks": {
+      "social_state": {
+        "status": 401,
+        "code": "42501"
+      },
+      "account_profile_state": {
+        "status": 401,
+        "code": "42501"
+      }
+    }
+  },
+  "notarization": {
+    "status": "Accepted",
+    "export_notarized_app": "passed",
+    "ticket": "stapled and validated"
+  },
+  "checks": {
+    "app_test_groups": 53,
+    "app_tests": "passed; final 12 groups ran outside the sandbox for SwiftUI compiler plugins",
+    "service_tests": "passed (10 tests)",
+    "database_tests": "passed, including unindented helper and compact-loop migration regression",
+    "live_server_tests": "passed: pre-join history, both streaks, real join/leave/rejoin RPCs, ranks, compact sync, other-member correction and outsider isolation",
+    "native_ui": "synthetic light/dark progress, calendar/help, inline management and create/join, long names/larger text, 50-member scrolling and fixed Refresh footer",
+    "universal_release_archive": "passed (arm64 and x86_64)",
+    "content": "passed",
+    "signature": "valid Developer ID Application with hardened runtime and secure timestamp",
+    "gatekeeper": "accepted: Notarized Developer ID",
+    "public_latest_download": "SHA-256 matches the verified package",
+    "public_source_archive": "all 334 source files match Git blob hashes at the release revision; downloaded public ZIP matches verified source ZIP"
+  },
+  "assets_sha256": {
+    "FocusFix-macOS.zip": "13aef1dace2a87ea60879c80ad0a18eaf691c41b9290f6a3988a73b47126c644",
+    "FocusFix-source.zip": "802f23d6b569af5d6a1acda3b4c98b03787b3fb93a91acd4391e792095aa367e",
+    "LICENSE.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "SHA256SUMS.txt": "1941e1ae4b530e87a2cb47f963ff736528d3dc879d4405078034df5dd68c5f36",
+    "SOURCE-REVISION.txt": "73c35b5f7565225eb8b7f260557bc15bd5fa793758ccaba99f0cbb51efd8f72c"
+  },
+  "limitations": [
+    "No fresh-Mac hardware qualification for this build.",
+    "Live server checks used rolled-back synthetic SQL fixtures, not two physical Macs.",
+    "Detailed recording sharing and research collection remain disabled."
+  ],
+  "distribution": "GitHub latest release; existing latest-download link resolves to Build 13."
+}
