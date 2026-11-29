@@ -40,8 +40,12 @@ updated scores and ranks, so changes invalidate client snapshots normally.
 The migration replaces only the derived membership cache. It does not widen RPC
 permissions, expose account histories, or alter consent. Deploy the migration
 before relying on the new behavior in a hosted service; a local application
-build alone does not update the server. The migration has not been deployed by
-this implementation.
+build alone does not update the server. The account-wide migration and its five
+missing sync/cache prerequisites were deployed to the configured FocusFix project
+on November 28, 2026. Seventeen deployed function bodies match the tested source
+after ignoring formatting. Rollback-only live checks passed for carryover,
+joining/rejoining, ranks, compact sync, corrections, and outsider isolation.
+See `verification/build13-server-migration.json`.
 
 ## Verification
 
