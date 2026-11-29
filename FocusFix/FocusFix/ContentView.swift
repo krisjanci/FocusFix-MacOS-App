@@ -71,7 +71,7 @@ struct ContentView: View {
         .onPreferenceChange(CollectorHeightKey.self) { if $0 > 0 { collectorHeight = $0 } }
         .background(PeopleWindowBridge(expanded: panels.expanded != nil, reduceMotion: reduceMotion, resolved: { collectorWindow = $0 }))
         .sheet(item: $panels.sheet) { panel in
-            sidePanel(panel, close: { panels.close() }).frame(width: 380, height: 580)
+            sidePanel(panel, close: { panels.close() }).frame(width: 380, height: collectorHeight)
                 .modifier(BadgeCelebrationHost(badges: badges))
         }
         .onChange(of: tour.isPresented) { _, shown in
@@ -356,14 +356,14 @@ struct ContentView: View {
                 if !showingCalendar {
                     Button { togglePanel(.groups) } label: {
                         HStack(spacing: 6) {
-                            Label(panels.expanded == .groups ? "Hide people" : "Groups", systemImage: "person.2")
+                            Label(panels.expanded == .groups ? "Hide groups" : "Groups", systemImage: "person.2")
                             if !social.invitations.isEmpty {
                                 Circle().fill(.red).frame(width: 7, height: 7)
                                     .accessibilityLabel("\(social.invitations.count) pending invitations")
                             }
                         }
                     }.buttonPressFeedback().buttonStyle(.plain).foregroundStyle(.secondary)
-                        .accessibilityLabel((panels.expanded == .groups ? "Collapse People panel" : "Expand group People panel") + (social.invitations.isEmpty ? "" : ", \(social.invitations.count) pending group invitations"))
+                        .accessibilityLabel((panels.expanded == .groups ? "Collapse groups panel" : "Expand groups panel") + (social.invitations.isEmpty ? "" : ", \(social.invitations.count) pending group invitations"))
                         .help("Show people in your selected group")
                 }
             } trailing: {
