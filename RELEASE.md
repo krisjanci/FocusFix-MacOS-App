@@ -1,6 +1,6 @@
 # FocusFix release checklist
 
-Updated November 10, 2026. The public app is a personal product, separate from the developer’s N-of-1 study. This repository does not contain a signed or notarized public release. The website download remains disabled.
+Updated November 28, 2026. The public app is a personal product, separate from the developer’s N-of-1 study. Website releases are Developer ID-signed and Apple-notarized, with matching source and checksums attached on GitHub. Detailed recording sharing and research collection remain disabled in the bundled configuration. Record the checks performed and any remaining hardware-qualification limitations in each release’s notes.
 
 ## Before distributing a build
 
