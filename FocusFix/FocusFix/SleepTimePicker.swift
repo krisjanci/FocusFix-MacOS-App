@@ -70,7 +70,7 @@ struct SleepTimePicker: View {
     }
 }
 
-private struct TimeWheel: View {
+struct TimeWheel: View {
     let label: String
     let values: [String]
     @Binding var selection: Int
@@ -78,6 +78,7 @@ private struct TimeWheel: View {
 
     var body: some View {
         NativeTimeWheel(values: values, selection: $selection, reduceMotion: reduceMotion)
+            .id(values)
             .frame(height: 96)
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.25),
                 .init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
