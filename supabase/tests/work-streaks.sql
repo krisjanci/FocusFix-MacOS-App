@@ -9,47 +9,48 @@ begin
  insert into public.social_accounts(user_id,timezone,activated_at) values(a,'UTC','2026-01-01'),(b,'UTC','2026-01-01');
  insert into public.social_groups(id,owner,name) values(g,a,'Synthetic streak regression');
  insert into public.social_members(group_id,user_id,joined_at) values(g,a,'2026-10-19'),(g,b,'2026-10-19');
- insert into public.social_member_days(group_id,user_id,day,seconds) values(g,a,'2026-10-19',3600);
+ insert into public.social_days(user_id,day,seconds) values(a,'2026-10-19',3600);
  select * into result from public.social_group_work_streak(a,g,'2026-10-19T16:00:00Z');
  if result.streak<>1 or result.frozen then raise exception 'Earned streak failed'; end if;
  select * into result from public.social_group_work_streak(a,g,'2026-10-21T16:00:00Z');
  if result.streak<>1 or not result.frozen then raise exception 'Single missed weekday not frozen'; end if;
  select * into result from public.social_group_work_streak(a,g,'2026-10-22T16:00:00Z');
  if result.streak<>0 or result.frozen then raise exception 'Consecutive missed weekdays did not break streak'; end if;
- insert into public.social_member_days(group_id,user_id,day,seconds) values(g,a,'2026-10-21',3600);
+ insert into public.social_days(user_id,day,seconds) values(a,'2026-10-21',3600);
  select * into result from public.social_group_work_streak(a,g,'2026-10-21T16:00:00Z');
  if result.streak<>2 or result.frozen then raise exception 'New work did not thaw streak'; end if;
  -- An uncompleted weekend preserves the preceding protected Friday.
- insert into public.social_member_days(group_id,user_id,day,seconds) values(g,b,'2026-10-22',3600);
+ insert into public.social_days(user_id,day,seconds) values(b,'2026-10-22',3600);
  select * into result from public.social_group_work_streak(b,g,'2026-10-26T16:00:00Z');
  if result.streak<>1 or not result.frozen then raise exception 'Weekend freeze failed'; end if;
  select * into result from public.social_group_work_streak(b,g,'2026-10-28T16:00:00Z');
  if result.streak<>0 or result.frozen then raise exception 'Missed Tuesday did not end frozen streak'; end if;
  -- Exhausting three freezes ends the streak on the next uncovered weekday.
- delete from public.social_member_days where group_id=g and user_id=b;
- insert into public.social_member_days(group_id,user_id,day,seconds)
-  select g,b,d::date,3600 from unnest(array['2026-10-19','2026-10-21','2026-10-23','2026-10-27']) d;
+ delete from public.social_days where user_id=b;
+ insert into public.social_days(user_id,day,seconds)
+  select b,d::date,3600 from unnest(array['2026-10-19','2026-10-21','2026-10-23','2026-10-27']) d;
  select * into result from public.social_group_work_streak(b,g,'2026-10-28T16:00:00Z');
  if result.streak<>4 or result.frozen then raise exception 'Today was prematurely broken or frozen'; end if;
  select * into result from public.social_group_work_streak(b,g,'2026-10-29T16:00:00Z');
  if result.streak<>0 or result.frozen then raise exception 'Monthly freeze limit exceeded'; end if;
  -- Late qualifying work thaws the last protected day without adding a freeze day.
- insert into public.social_member_days(group_id,user_id,day,seconds) values(g,b,'2026-10-26',3600);
+ insert into public.social_days(user_id,day,seconds) values(b,'2026-10-26',3600);
  select * into result from public.social_group_work_streak(b,g,'2026-10-29T16:00:00Z');
  if result.streak<>5 or not result.frozen then raise exception 'Late work did not return the freeze token'; end if;
  -- Month refill cannot bypass the no-consecutive-date rule.
- delete from public.social_member_days where group_id=g;
+ delete from public.social_days where user_id in(a,b);
  update public.social_members set joined_at='2026-09-29' where group_id=g;
- insert into public.social_member_days(group_id,user_id,day,seconds) values(g,a,'2026-09-29',3600);
+ insert into public.social_days(user_id,day,seconds) values(a,'2026-09-29',3600);
  select * into result from public.social_group_work_streak(a,g,'2026-10-02T16:00:00Z');
  if result.streak<>0 then raise exception 'Month change incorrectly revived streak'; end if;
  -- The wrapper must rank an inactive member below an active member without
  -- requiring the inactive member to log in. Lifetime points remain untouched.
- delete from public.social_member_days where group_id=g;
+ delete from public.social_days where user_id in(a,b);
+ insert into public.social_days(user_id,day,seconds) values(a,'2026-01-01',3600);
  insert into public.social_member_days(group_id,user_id,day,seconds) values(g,a,'2026-01-01',3600);
  last_work:=today;
  while extract(isodow from last_work)>5 loop last_work:=last_work-1; end loop;
- insert into public.social_member_days(group_id,user_id,day,seconds) values(g,b,last_work,3600);
+ insert into public.social_days(user_id,day,seconds) values(b,last_work,3600);
  perform set_config('request.jwt.claim.sub',a::text,true);
  state:=public.social_state('sync','{"timezone":"UTC"}');
  if (state->>'workStreakVersion')::int<>1 then raise exception 'Capability missing'; end if;
@@ -69,31 +70,31 @@ begin
  insert into public.social_groups(id,owner,name) values(g,a,'Weekend streaks');
  insert into public.social_members(group_id,user_id,joined_at) values(g,a,'2026-10-22T12:00Z');
  -- Weekend work still needs 60 minutes, independently of healthy-habit credit.
- insert into public.social_member_days(group_id,user_id,day,seconds,healthy)
- values(g,a,'2026-10-22',3600,true),(g,a,'2026-10-24',3599,true);
+ insert into public.social_days(user_id,day,seconds,breaks)
+ values(a,'2026-10-22',3600,array['break']),(a,'2026-10-24',3599,array['break']);
  select * into result from public.social_group_work_streak(a,g,'2026-10-24T16:00Z');
  if result.streak<>1 or not result.frozen then raise exception 'Partial weekend work earned a day'; end if;
  select * into result from public.social_group_habit_streak(a,g,'2026-10-24T16:00Z');
  if result.streak<>2 or result.frozen then raise exception 'Weekend habit depended on work goal'; end if;
- update public.social_member_days set seconds=3600,healthy=false where group_id=g and day='2026-10-24';
+ update public.social_days set seconds=3600,breaks='{}' where user_id=a and day='2026-10-24';
  select * into result from public.social_group_work_streak(a,g,'2026-10-24T16:00Z');
  if result.streak<>2 or result.frozen then raise exception 'Exact weekend work goal did not count'; end if;
  select * into result from public.social_group_habit_streak(a,g,'2026-10-24T16:00Z');
  if result.streak<>1 or not result.frozen then raise exception 'Weekend work earned a habit day'; end if;
- delete from public.social_member_days where group_id=g;
- insert into public.social_member_days(group_id,user_id,day,seconds,healthy) values(g,a,'2026-10-22',3600,true),(g,a,'2026-10-24',7200,true);
+ delete from public.social_days where user_id=a;
+ insert into public.social_days(user_id,day,seconds,breaks) values(a,'2026-10-22',3600,array['break']),(a,'2026-10-24',7200,array['break']);
  -- Saturday thaws Friday; an idle Sunday stays optional, using the scoring timezone.
  for result in select * from public.social_group_work_streak(a,g,'2026-10-26T03:30Z')
   union all select * from public.social_group_habit_streak(a,g,'2026-10-26T03:30Z') loop
   if result.streak<>2 or result.frozen then raise exception 'Saturday missing or idle Sunday hid thaw'; end if;
  end loop;
- insert into public.social_member_days(group_id,user_id,day,seconds,healthy) values(g,a,'2026-10-25',3600,true);
+ insert into public.social_days(user_id,day,seconds,breaks) values(a,'2026-10-25',3600,array['break']);
  for result in select * from public.social_group_work_streak(a,g,'2026-10-26T03:30Z')
   union all select * from public.social_group_habit_streak(a,g,'2026-10-26T03:30Z') loop
   if result.streak<>3 or result.frozen then raise exception 'Sunday did not add a day'; end if;
  end loop;
  -- A weekend can start a streak after missed weekdays, with normal Monday protection.
- delete from public.social_member_days where group_id=g and day<'2026-10-24';
+ delete from public.social_days where user_id=a and day<'2026-10-24';
  for result in select * from public.social_group_work_streak(a,g,'2026-10-27T16:00Z')
   union all select * from public.social_group_habit_streak(a,g,'2026-10-27T16:00Z') loop
   if result.streak<>2 or not result.frozen then raise exception 'Weekend-start streak did not protect Monday'; end if;
