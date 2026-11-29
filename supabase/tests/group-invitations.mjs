@@ -87,13 +87,13 @@ export async function verifyInvitations(db) {
     assert.equal(state.groups[0].members[0].id,recipient);
     await db.exec('reset role');
     // Exercise the same missed-day, freeze, thaw and weekday policy with healthy days.
-    await db.query("update public.social_members set joined_at='2026-10-19' where group_id=$1",[group.id]);
-    await db.query("insert into public.social_member_days(group_id,user_id,day,healthy) values($1,$2,'2026-10-19',true)",[group.id,recipient]);
+    await db.query("update public.social_accounts set activated_at='2026-10-19' where user_id=$1",[recipient]);
+    await db.query("insert into public.social_days(user_id,day,breaks) values($1,'2026-10-19',array['break'])",[recipient]);
     const streak = async at => (await db.query('select * from public.social_group_habit_streak($1,$2,$3)',[recipient,group.id,at])).rows[0];
     assert.deepEqual(await streak('2026-10-19T16:00Z'),{streak:1,frozen:false});
     assert.deepEqual(await streak('2026-10-21T16:00Z'),{streak:1,frozen:true});
     assert.deepEqual(await streak('2026-10-22T16:00Z'),{streak:0,frozen:false});
-    await db.query("insert into public.social_member_days(group_id,user_id,day,healthy) values($1,$2,'2026-10-21',true)",[group.id,recipient]);
+    await db.query("insert into public.social_days(user_id,day,breaks) values($1,'2026-10-21',array['break'])",[recipient]);
     assert.deepEqual(await streak('2026-10-21T16:00Z'),{streak:2,frozen:false});
     for (const signature of ['social_group_habit_streak(uuid,uuid,timestamptz)','social_state_work_streaks(text,jsonb)']) {
       assert.equal((await db.query("select has_function_privilege('authenticated',$1,'execute') allowed",[`public.${signature}`])).rows[0].allowed,false);
