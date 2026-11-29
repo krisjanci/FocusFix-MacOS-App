@@ -197,7 +197,7 @@ struct ContentView: View {
                 }
                 ConditionChipLayout(spacing: 8) {
                     Button { page = .tasks } label: {
-                        Label("Tasks", systemImage: "doc.text")
+                        Label("Projects", systemImage: "doc.text")
                             .font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                     }.buttonPressFeedback().buttonStyle(.plain).help("Projects and tasks")
