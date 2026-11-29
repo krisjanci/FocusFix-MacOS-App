@@ -88,11 +88,13 @@ begin
   select to_jsonb(s) into after_streak from public.social_group_habit_streak(a,g,to_timestamp(t)) s;
   if before_streak is distinct from after_streak then raise exception 'Cached habits scoring differs'; end if;
  end loop;
- update public.social_member_days set seconds=0,healthy=false where user_id=a;
+ insert into public.social_days(user_id,day,seconds) values(a,current_date,3600) on conflict(user_id,day) do update set seconds=excluded.seconds;
+ perform public.social_group_work_streak(a,g,now());
+ update public.social_days set seconds=0,breaks='{}' where user_id=a;
  if exists(select 1 from public.social_streak_cache where user_id=a) then raise exception 'Correction did not invalidate streak cache'; end if;
  perform public.social_group_work_streak(a,g,now());
  update public.social_members set joined_at=now() where group_id=g and user_id=a;
- if exists(select 1 from public.social_streak_cache where user_id=a) then raise exception 'Membership edit did not invalidate cache'; end if;
+ if not exists(select 1 from public.social_streak_cache where user_id=a) then raise exception 'Membership edit discarded account cache'; end if;
  delete from auth.users where id=a;
  if exists(select 1 from public.social_progress_changes where user_id=a) or exists(select 1 from public.social_freeze_cache where user_id=a)
  or exists(select 1 from public.social_streak_cache where user_id=a) then raise exception 'Account deletion left scaling state'; end if;
