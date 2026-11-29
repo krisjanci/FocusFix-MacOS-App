@@ -38,7 +38,7 @@ Personal check-ins do not enroll you in a study or enable sharing. Existing reco
 
 ## Accounts and optional sharing
 
-Guest use keeps recordings on the Mac. An optional account supports a saved profile and private groups. Signing in never opts you into recording sharing.
+Guest use keeps recordings on the Mac. An optional account supports a saved profile and private groups. Signing in never opts you into recording sharing. Work and Healthy habits streaks use progress synced since group sync was enabled and carry across groups, including when rejoining. Guest history stays local.
 
 For product development, the developer can manually approve a signed-in account and enable collection in Supabase. The user must then separately review the sharing details and opt in. Only completed recording segments started after consent may upload. A user can turn sharing off and request deletion of hosted recordings in **Settings → Privacy & Data Sharing**. Local files, exports, and backups are separate. The older research uploader remains disabled.
 
