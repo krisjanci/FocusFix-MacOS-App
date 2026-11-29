@@ -35,6 +35,8 @@ try {
   await db.exec(await readFile(new URL('group-invitations-live.sql', import.meta.url), 'utf8'));
   console.log('Rollback-only invitation, admin and habit verification passed locally.');
   await db.exec(await readFile(new URL('work-streaks.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('account-streaks.sql', import.meta.url), 'utf8'));
+  console.log('Account streak carryover, shared caches, ranks and privacy passed.');
   console.log('Current work streaks: decay, freezes, thaw, weekends, month boundary, inactive member ranks and private helpers passed.');
   await db.exec(await readFile(new URL('group-capacity.sql', import.meta.url), 'utf8'));
   console.log('49/50/51-person group boundaries passed, including the creator.');
