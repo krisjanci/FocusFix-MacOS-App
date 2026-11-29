@@ -207,6 +207,13 @@ import Foundation
         let legacyJSON = "{\"id\":\"\(UUID())\",\"title\":\"Legacy\"}"
         let legacy = try JSONDecoder().decode(ProjectTask.self, from: Data(legacyJSON.utf8))
         precondition(legacy.deadline == nil)
+        var wheelDate = early
+        wheelDate.setCalendarDate(year: 2028, month: 1, day: 31)
+        wheelDate.setCalendarDate(month: 2)
+        precondition(wheelDate.day == 29 && wheelDate.hour == 9 && wheelDate.minute == 30)
+        wheelDate.setCalendarDate(year: 2029)
+        precondition(wheelDate.day == 28)
+        try wheelDate.validate()
         let encoded = try JSONEncoder().encode(early)
         let previous = NSTimeZone.default
         defer { NSTimeZone.default = previous }
