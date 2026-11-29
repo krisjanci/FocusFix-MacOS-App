@@ -9,7 +9,7 @@ struct ProjectsView: View {
     var reduceMotionOverride: Bool? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedProject: UUID?
-    @State private var detailTask: ProjectTask?
+    @EnvironmentObject private var taskDetails: TaskDetailsPresentation
     @State private var projectEditor = false
     @State private var editingProject: UUID?
     @State private var projectName = ""
@@ -89,11 +89,6 @@ struct ProjectsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .preference(key: BrowsedProjectTintKey.self, value: project?.color)
-        .sheet(item: $detailTask) { task in
-            if let project {
-                ProjectTaskDetails(store: store, tracker: tracker, projectID: project.id, task: task, onStart: close)
-            }
-        }
         .sheet(isPresented: $showingAIPlan) {
             if #available(macOS 26.0, *) {
                 AIPlanningSheet(store: store, project: project,
@@ -399,7 +394,7 @@ struct ProjectsView: View {
                     Text(task.title).font(.system(size: 15)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Rename task \(task.title)")
             } else {
-                Button { detailTask = task } label: {
+                Button { taskDetails.show(projectID: project.id, taskID: task.id, store: store) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Text(task.title).font(.system(size: 15)).lineLimit(1)
@@ -563,7 +558,8 @@ struct ProjectTaskDetails: View {
     let taskID: UUID
     let onStart: () -> Void
     @State private var deadline: TaskDeadline?
-    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var presentation: TaskDetailsPresentation
+    let popupSize: CGSize
     @State private var description: String
     @State private var estimate: Double
     @State private var saveError: String?
@@ -575,9 +571,10 @@ struct ProjectTaskDetails: View {
     @State private var titleError: String?
     @FocusState private var titleFocused: Bool
 
-    init(store: ProjectStore, tracker: ActivityTracker, projectID: UUID, task: ProjectTask, onStart: @escaping () -> Void = {}) {
+    init(store: ProjectStore, tracker: ActivityTracker, projectID: UUID, task: ProjectTask, onStart: @escaping () -> Void = {}, popupSize: CGSize? = nil) {
         self.store = store; self.tracker = tracker; self.projectID = projectID; taskID = task.id
         self.onStart = onStart
+        self.popupSize = popupSize ?? CGSize(width: 420, height: min(680, (NSScreen.main?.visibleFrame.height ?? 800) - 100))
         _deadline = State(initialValue: task.deadline)
         _description = State(initialValue: task.description ?? "")
         _estimate = State(initialValue: task.estimate)
@@ -680,7 +677,7 @@ struct ProjectTaskDetails: View {
         }
         .padding(24)
         }
-        .frame(width: 420, height: min(680, (NSScreen.main?.visibleFrame.height ?? 800) - 100))
+        .frame(width: popupSize.width, height: popupSize.height)
         .tint(Color(tagHex: project?.color ?? "#168B80"))
         .background {
             ZStack {
@@ -688,8 +685,9 @@ struct ProjectTaskDetails: View {
                 if let project { TagTintBackground(colors: [project.color]) }
             }
         }
-        .background(TaskPopupPositioner())
-        .interactiveDismissDisabled()
+        .onAppear { registerEditor() }
+        .onChange(of: presentation.selection) { _, _ in registerEditor() }
+        .onDisappear { presentation.unregister(selection) }
         .onChange(of: titleFocused) { _, focused in
             if !focused, editingTitle { _ = saveTitle() }
         }
@@ -720,24 +718,15 @@ struct ProjectTaskDetails: View {
                 }
             }
             if let value = deadline {
-                DatePicker("Due date", selection: Binding(get: { deadline?.dayDate ?? Date() }, set: { date in
-                    var updated = TaskDeadline(date: date)
-                    updated.hour = deadline?.hour; updated.minute = deadline?.minute
-                    deadline = updated
-                }), displayedComponents: .date)
+                TaskDeadlinePicker(deadline: Binding(get: { deadline ?? value }, set: { deadline = $0 }))
                 if value.includesTime {
-                    HStack {
-                        DatePicker("Due time", selection: Binding(get: { deadline?.date ?? Date() }, set: { date in
-                            let time = TaskDeadline(date: date, includesTime: true)
-                            deadline?.hour = time.hour; deadline?.minute = time.minute
-                        }), displayedComponents: .hourAndMinute)
-                        Button("Remove time") { deadline?.hour = nil; deadline?.minute = nil }
-                            .font(.caption)
-                    }
+                    Button("Remove time") {
+                        var updated = value; updated.hour = nil; updated.minute = nil; deadline = updated
+                    }.font(.caption)
                 } else {
                     Button("Add time (optional)") {
                         let time = TaskDeadline(date: Date(), includesTime: true)
-                        deadline?.hour = time.hour; deadline?.minute = time.minute
+                        var updated = value; updated.hour = time.hour; updated.minute = time.minute; deadline = updated
                     }.font(.caption)
                 }
             }
@@ -751,7 +740,7 @@ struct ProjectTaskDetails: View {
             try tracker.workOn(project: project, task: task)
             if tracker.isWorking, tracker.workAssignment.projectID == projectID,
                tracker.workAssignment.taskID == taskID {
-                dismiss(); onStart()
+                presentation.close(); onStart()
             } else {
                 workError = tracker.message.isEmpty ? "Work could not start. Check recording permissions and try again." : tracker.message
             }
@@ -787,55 +776,16 @@ struct ProjectTaskDetails: View {
         }
     }
 
-    private func close() { if saveTitle(), save() { dismiss() } }
+    private var selection: TaskDetailSelection { TaskDetailSelection(projectID: projectID, taskID: taskID) }
+    private func registerEditor() {
+        presentation.register(selection) { saveTitle() && save() }
+    }
+    private func close() { presentation.close() }
 }
 
 struct BrowsedProjectTintKey: PreferenceKey {
     static let defaultValue: String? = nil
     static func reduce(value: inout String?, nextValue: () -> String?) { value = nextValue() ?? value }
-}
-
-// Keep native task sheets over the original 490-point collector, even when a side panel adds width.
-private struct TaskPopupPositioner: NSViewRepresentable {
-    func makeNSView(context: Context) -> Probe { Probe() }
-    func updateNSView(_ view: Probe, context: Context) { view.schedulePosition() }
-    static func dismantleNSView(_ view: Probe, coordinator: ()) { view.stopObserving() }
-
-    final class Probe: NSView {
-        private var observers: [NSObjectProtocol] = []
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopObserving()
-            guard window != nil else { return }
-            for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification,
-                         NSWindow.willBeginSheetNotification, NSWindow.didBecomeKeyNotification] {
-                observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                    MainActor.assumeIsolated {
-                        guard let self, let changed = note.object as? NSWindow,
-                              changed === self.window || changed === self.window?.sheetParent else { return }
-                        self.schedulePosition()
-                    }
-                })
-            }
-            schedulePosition()
-        }
-        func stopObserving() {
-            observers.forEach(NotificationCenter.default.removeObserver)
-            observers.removeAll()
-        }
-        func schedulePosition() {
-            DispatchQueue.main.async { [weak self] in
-                guard let sheet = self?.window, let parent = sheet.sheetParent,
-                      let content = parent.contentView else { return }
-                let bounds = parent.convertToScreen(content.bounds)
-                let origin = TaskPopupLayout.origin(parentContent: bounds, popupSize: sheet.frame.size)
-                if abs(sheet.frame.minX - origin.x) > 0.5 || abs(sheet.frame.minY - origin.y) > 0.5 {
-                    sheet.setFrameOrigin(origin)
-                }
-            }
-        }
-    }
 }
 
 // Deepen the existing project tint without changing its hue or the title's contrast.
