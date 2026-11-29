@@ -64,8 +64,8 @@ begin
  perform set_config('request.jwt.claim.sub',b::text,true);
  state:=public.social_state('remove',jsonb_build_object('timezone','UTC','group',gid,'member',a));
  if jsonb_array_length(state->'groups'->0->'members')<>1 then raise exception 'New admin removal failed'; end if;
- update public.social_members set joined_at='2026-10-19' where group_id=gid;
- insert into public.social_member_days(group_id,user_id,day,healthy) values(gid,b,'2026-10-19',true);
+ update public.social_accounts set activated_at='2026-10-19' where user_id=b;
+ insert into public.social_days(user_id,day,breaks) values(b,'2026-10-19',array['break']);
  if (select streak from public.social_group_habit_streak(b,gid,'2026-10-22T16:00Z'))<>0 then
   raise exception 'Healthy-habit streak did not reset'; end if;
  perform set_config('focusfix.invitation_live_checks','passed',true);
