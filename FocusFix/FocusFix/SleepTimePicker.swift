@@ -200,7 +200,9 @@ private final class WheelScrollView: NSScrollView {
             let font = NSFont.systemFont(ofSize: 23, weight: index == selected ? .semibold : .regular)
             row.font = NSFont(descriptor: font.fontDescriptor.withDesign(.rounded) ?? font.fontDescriptor, size: 23)
             row.alignment = .center
-            row.textColor = index == selected ? .labelColor : .secondaryLabelColor.withAlphaComponent(0.55)
+            // Keep semantic colors dynamic when a native popup changes appearance.
+            row.textColor = index == selected ? .labelColor : .secondaryLabelColor
+            row.alphaValue = index == selected ? 1 : 0.55
         }
     }
 }
