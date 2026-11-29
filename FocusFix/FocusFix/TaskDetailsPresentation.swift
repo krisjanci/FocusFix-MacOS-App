@@ -141,7 +141,9 @@ struct TaskPopupWindowHost: NSViewRepresentable {
         func scheduleUpdate() { DispatchQueue.main.async { [weak self] in self?.update?() } }
         func present(presentation: TaskDetailsPresentation, store: ProjectStore, tracker: ActivityTracker,
                      dark: Bool, onStart: @escaping () -> Void) {
-            guard let parent = window, let content = parent.contentView else { return }
+            guard let source = window else { return }
+            let parent = source.attachedSheet ?? source
+            guard let content = parent.contentView else { return }
             guard presentation.selection != nil else { hide(); return }
             let size = CGSize(width: min(420, content.bounds.width - 24), height: min(680, content.bounds.height - 24))
             let bounds = parent.convertToScreen(content.bounds)
@@ -150,7 +152,7 @@ struct TaskPopupWindowHost: NSViewRepresentable {
             if popup == nil {
                 let panel = PopupPanel(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
                 panel.isReleasedWhenClosed = false; panel.isOpaque = false; panel.backgroundColor = .clear
-                panel.hasShadow = true; panel.hidesOnDeactivate = false
+                panel.hasShadow = true; panel.hidesOnDeactivate = false; panel.worksWhenModal = true
                 panel.setAccessibilityLabel("Task details")
                 let host = NSHostingView(rootView: card)
                 panel.contentView = host; hosting = host; popup = panel
@@ -161,7 +163,12 @@ struct TaskPopupWindowHost: NSViewRepresentable {
                 // its root outside the animation transaction can cancel the swipe.
                 hosting?.rootView = card
             }
-            popup?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            if let popup, popup.parent !== parent {
+                popup.parent?.removeChildWindow(popup)
+                parent.addChildWindow(popup, ordered: .above)
+            }
+            let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
+            if popup?.appearance?.name != appearance { popup?.appearance = NSAppearance(named: appearance) }
             if popup?.frame != frame { popup?.setFrame(frame, display: true) }
         }
         private func hide() {
