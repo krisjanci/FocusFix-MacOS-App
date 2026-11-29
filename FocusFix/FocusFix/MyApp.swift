@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.defaultSize(width: 760, height: 520)
         Window("Groups — FocusFix", id: "groups") {
             GroupsView().modifier(SavedAppearance())
-        }.defaultSize(width: 620, height: 580)
+        }.defaultSize(width: 400, height: 540)
         Window("Test tracking — FocusFix", id: "tracking") {
             TrackingTestView(tracker: tracker).modifier(SavedAppearance())
         }.windowResizability(.contentSize)
