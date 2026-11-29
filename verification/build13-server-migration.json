@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-28",
+  "verified_at_utc": "2026-11-29T04:35:50.050684+00:00",
+  "project_ref": "ltgyhstpbiocuxvyjpcb",
+  "deployment_explicitly_authorized": true,
+  "transaction_committed": true,
+  "initial_format_guard_failure_rolled_back": true,
+  "format_guard_fix": "Match the changed-day acknowledgement tail with flexible whitespace, without relying on indentation. Regression replays an unindented helper with a compact loop tail.",
+  "applied_migrations": [
+    {
+      "file": "supabase/migrations/202611260001_social_query_indexes_and_streak_cache.sql",
+      "sha256": "07c7604ec88f615fc5ab69f4af3472803941ed949142b310d018ce1dbfaffe59"
+    },
+    {
+      "file": "supabase/migrations/202611260002_compact_social_sync.sql",
+      "sha256": "b93c1567b7f7c5ae7fa0019c762303de6f4f3222c722853d06a2240b16d3239a"
+    },
+    {
+      "file": "supabase/migrations/202611260003_reconcile_only_changed_work_days.sql",
+      "sha256": "a9c52aaa9561cc0d4f7803df07ee66ad5ba1619a59bf17a2b6a36fd0b6a93abe"
+    },
+    {
+      "file": "supabase/migrations/202611260004_cache_sync_metadata_and_timezone.sql",
+      "sha256": "5d34707ab561e3f5b57bd9eff9842237a845b1bffb829261a040924d2eeaa32e"
+    },
+    {
+      "file": "supabase/migrations/202611260005_conditional_private_profile.sql",
+      "sha256": "b2dee83647b8ed5203498a49acc4de4fac44f367720fa67d0a3f4cb31304b914"
+    },
+    {
+      "file": "supabase/migrations/202611280001_account_wide_streaks.sql",
+      "sha256": "4f4a3c1521998e364b0f6542fd26b8da774e0836b7abdc2f7dedbe995e9b6b40"
+    }
+  ],
+  "deployed_function_bodies_verified": 17,
+  "comparison": "MD5 of pg_proc.prosrc after removing whitespace; all 17 matched the isolated migration result.",
+  "access_controls_verified": true,
+  "live_regression_file": "supabase/tests/account-streaks-live.sql",
+  "live_regression_sha256": "29f1c30e0d9ed47bb785c30e885010846e58aadec0777db2fe0273b03a21995a",
+  "live_regression_result": {
+    "account_streak_live_checks_passed": true
+  },
+  "checks": [
+    "Work and Healthy habits include pre-join account progress",
+    "Real join, leave and rejoin RPCs preserve personal streaks",
+    "Current members have correct group-specific ranks",
+    "Former members lose group access even with a populated cache",
+    "Unchanged compact sync omits groups and daily history",
+    "Other-member corrections invalidate group snapshots",
+    "Outsider receives no groups",
+    "Private account helper and cache remain inaccessible to authenticated callers"
+  ],
+  "fixtures_rolled_back_and_cleanup_verified": true,
+  "real_user_invitations_sent": false,
+  "existing_recordings_and_progress_deleted": false,
+  "proof_screenshot": "Other/FocusFix-Build13-Release-Work/server-verification.jpg",
+  "limits": [
+    "Live checks used rollback-only synthetic users and groups through the production SQL editor, not two physical Macs."
+  ]
+}
