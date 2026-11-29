@@ -72,6 +72,32 @@ private struct PreviewContent: View {
     }
 }
 
+// Exercise the production panel at the resized collector height and below it.
+private struct AnalyticsSizePreview: View {
+    @ObservedObject var badges = PreviewState.badges
+    @State private var height: CGFloat = 525
+    @State private var dark = PreviewState.options.contains("--dark")
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Picker("Height", selection: $height) {
+                    ForEach([360, 490, 525, 620], id: \.self) { value in
+                        Text("\(value) pt").tag(CGFloat(value))
+                    }
+                }
+                Toggle("Dark", isOn: $dark)
+            }.padding(.horizontal, 12).frame(height: 50)
+            Divider()
+            AnalyticsPanel(close: {}, badges: badges).frame(height: height)
+        }
+        .frame(width: 359)
+        .environment(\.colorScheme, dark ? .dark : .light)
+        .onChange(of: height) { _, value in
+            NSApp.keyWindow?.setContentSize(NSSize(width: 359, height: value + 51))
+        }
+    }
+}
+
 private final class BadgePreviewDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
@@ -97,8 +123,11 @@ private final class BadgePreviewDelegate: NSObject, NSApplicationDelegate {
         awards.pending = [FocusBadge.all[rank].id]
         // The dedicated preview bundle owns these preferences, separate from FocusFix.
         UserDefaults.standard.set(try JSONEncoder().encode(awards), forKey: "focusfix.badges.v1")
-        let view = NSHostingView(rootView: PreviewContent())
-        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 490, height: 620),
+        let panelOnly = PreviewState.options.contains("--panel-only")
+        let view = NSHostingView(rootView: Group {
+            if panelOnly { AnalyticsSizePreview() } else { PreviewContent() }
+        })
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: panelOnly ? 359 : 490, height: panelOnly ? 576 : 620),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "FocusFix Badge Preview"
         window.contentView = view
