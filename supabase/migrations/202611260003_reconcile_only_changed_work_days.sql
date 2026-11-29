@@ -2,17 +2,17 @@
 -- but aggregate only dates touched by an actual replacement. Identical retries do no rebuild.
 do $migration$
 declare definition text:=pg_get_functiondef('public.sync_declared_work(jsonb,text)'::regprocedure);
- marker text:=$old$  delete from public.social_work_days where segment_id=sid;$old$;
- ack_marker text:=$old$  ack:=ack || jsonb_build_array(jsonb_build_object('segmentID',sid,'revision',rev));
- end loop;$old$;
+ marker text:=$old$delete from public.social_work_days where segment_id=sid;$old$;
+ -- Previously deployed SQL may have no indentation or a single-line loop tail.
+ ack_marker text:=$pattern$ack:=ack \|\| jsonb_build_array\(jsonb_build_object\('segmentID',sid,'revision',rev\)\);[[:space:]]*end loop;$pattern$;
 begin
- if position(marker in definition)=0 or position(ack_marker in definition)=0
+ if position(marker in definition)=0 or definition !~ ack_marker
  or position('ack jsonb:=''[]''::jsonb;' in definition)=0 then
   raise exception 'Unexpected declared-work helper; review changed-day migration'; end if;
  definition:=replace(definition,'ack jsonb:=''[]''::jsonb;', 'affected_days date[]:=''{}''; ack jsonb:=''[]''::jsonb;');
  definition:=replace(definition,marker,$new$  affected_days:=affected_days || coalesce((select array_agg(day) from public.social_work_days where segment_id=sid),'{}'::date[]);
   delete from public.social_work_days where segment_id=sid;$new$);
- definition:=replace(definition,ack_marker,$new$  affected_days:=affected_days || coalesce((select array_agg(day) from public.social_work_days where segment_id=sid),'{}'::date[]);
+ definition:=regexp_replace(definition,ack_marker,$new$  affected_days:=affected_days || coalesce((select array_agg(day) from public.social_work_days where segment_id=sid),'{}'::date[]);
   ack:=ack || jsonb_build_array(jsonb_build_object('segmentID',sid,'revision',rev));
  end loop;$new$);
  definition:=replace(definition,'from public.social_work_days where user_id=caller group by day',
