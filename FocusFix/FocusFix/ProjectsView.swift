@@ -600,6 +600,7 @@ struct ProjectTaskDetails: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
         ScrollView {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 12) {
@@ -665,6 +666,10 @@ struct ProjectTaskDetails: View {
                     Button("Retry") { save() }
                 }
             }
+        }
+        .padding(24)
+        }
+        Divider()
             HStack {
                 Text(saveError != nil ? "Not saved" : saved ? "Saved automatically" : "Saving…").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -674,8 +679,7 @@ struct ProjectTaskDetails: View {
                 }
                 Button("Done", action: close).keyboardShortcut(.defaultAction)
             }
-        }
-        .padding(24)
+            .padding(.horizontal, 24).padding(.vertical, 12)
         }
         .frame(width: popupSize.width, height: popupSize.height)
         .tint(Color(tagHex: project?.color ?? "#168B80"))
