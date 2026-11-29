@@ -159,10 +159,6 @@ struct ContentView: View {
                 Spacer()
                 WorkStreakBadge(tracker: tracker)
             }
-            HStack(alignment: .top) {
-                RecordingStatusPanel(state: tracker.captureState, mode: tracker.recordingMode, context: tracker.userContext, phase: tracker.interventionPhase)
-                appearanceButton
-            }
             VStack(spacing: 20) {
             VStack(spacing: 16) {
                 if onBreak, let record = tracker.currentBreak {
@@ -256,6 +252,9 @@ struct ContentView: View {
                 TagTintBackground(colors: tracker.isWorking ? [tracker.workAssignment.projectColor].compactMap { $0 } : [],
                                   opacity: onBreak ? 0.2 : 0.15)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
+            }
+            .overlay(alignment: .topTrailing) {
+                appearanceButton.padding(10)
             }
 
             DailyProgressCard(tracker: tracker)
