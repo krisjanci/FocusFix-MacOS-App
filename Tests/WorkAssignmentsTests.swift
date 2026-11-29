@@ -76,7 +76,9 @@ import Foundation
         // Regression: completing a task after 35 minutes must include the still-active
         // recording under .pending, without requiring Stop or counting later work.
         let activeRoot = root.appendingPathComponent("active-regression")
-        let activeStart = started.addingTimeInterval(3600)
+        // Whole seconds keep this exact-boundary fixture independent of SDK-specific
+        // JSON Date rounding; the recorded duration must still equal 35 minutes exactly.
+        let activeStart = Date(timeIntervalSince1970: 1_800_000_000)
         let active = try RecordingWriter(root: SessionFiles.pendingRoot(in: activeRoot),
                                          id: UUID().uuidString, startedAt: activeStart)
         try active.selectAssignment(a, at: 0)
@@ -95,7 +97,7 @@ import Foundation
         let retainedTotal = try SavedSession.totalTaskWork(project: a.projectID!, task: a.taskID!,
                                                          through: completedAt, root: activeRoot)
         precondition(retainedTotal == activeTotal, "Moving to saved history must preserve the completion total")
-                let archiveRoot = root.appendingPathComponent("archived-copy")
+        let archiveRoot = root.appendingPathComponent("archived-copy")
         try fm.createDirectory(at: archiveRoot, withIntermediateDirectories: true)
         let archivedFolder = archiveRoot.appendingPathComponent(writer.folder.lastPathComponent)
         try fm.copyItem(at: writer.folder, to: archivedFolder)
