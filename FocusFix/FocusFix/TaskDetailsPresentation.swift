@@ -98,10 +98,12 @@ struct TaskPopupWindowHost: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Probe { Probe() }
     func updateNSView(_ view: Probe, context: Context) {
+        let dark = colorScheme == .dark
+        view.observe(presentation)
         view.update = { [weak view] in
             guard let view else { return }
             view.present(presentation: presentation, store: store, tracker: tracker,
-                         dark: colorScheme == .dark, onStart: onStart)
+                         dark: dark, onStart: onStart)
         }
         view.scheduleUpdate()
     }
@@ -112,11 +114,20 @@ struct TaskPopupWindowHost: NSViewRepresentable {
         private var popup: PopupPanel?
         private var hosting: NSHostingView<TaskPopupCard>?
         private var observers: [NSObjectProtocol] = []
+        private weak var observedPresentation: TaskDetailsPresentation?
+        private var selectionObservation: AnyCancellable?
+        func observe(_ presentation: TaskDetailsPresentation) {
+            guard observedPresentation !== presentation else { return }
+            observedPresentation = presentation
+            selectionObservation = presentation.$selection.sink { [weak self] _ in self?.scheduleUpdate() }
+        }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             observers.forEach(NotificationCenter.default.removeObserver); observers = []
-            guard let window else { stop(); return }
+            // SwiftUI can briefly detach a representable while retaining it.
+            // Keep its configuration/subscription for the subsequent attachment.
+            guard let window else { hide(); return }
             for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification, NSWindow.willCloseNotification] {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] note in
                     MainActor.assumeIsolated {
@@ -160,7 +171,7 @@ struct TaskPopupWindowHost: NSViewRepresentable {
         }
         func stop() {
             hide(); observers.forEach(NotificationCenter.default.removeObserver); observers = []
-            update = nil
+            selectionObservation = nil; observedPresentation = nil; update = nil
         }
     }
     private final class PopupPanel: NSPanel {
