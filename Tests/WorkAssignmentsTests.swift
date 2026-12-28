@@ -109,6 +109,24 @@ import Foundation
         try fm.createDirectory(at: export, withIntermediateDirectories: true)
         let copy = try SessionFiles.exportOriginal(saved, to: export, root: root, active: nil)
         precondition(fm.fileExists(atPath: copy.appendingPathComponent(WorkAssignmentJournal.filename).path))
+        let named = try NamedRecording.parts(in: saved)
+        precondition(named.map(\.title) == ["Private project · Private task", "Private project"])
+        precondition(named.map { $0.end - $0.start } == [10, 10],
+                     "Named parts exclude unassigned time and keep breaks in the assigned part")
+        let archivedParts = try NamedRecording.parts(in: SavedSession(folder: archivedFolder))
+        precondition(archivedParts.map(\.title) == named.map(\.title))
+        let partArchive = try named[1].export(to: export, root: root)
+        precondition(partArchive.lastPathComponent.hasPrefix("Private project ["))
+        let readPart = Process(), partOutput = Pipe()
+        readPart.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        readPart.arguments = ["-p", partArchive.path, "recording/part.json"]
+        readPart.standardOutput = partOutput
+        try readPart.run()
+        let partManifest = partOutput.fileHandleForReading.readDataToEndOfFile()
+        readPart.waitUntilExit()
+        let partFields = try JSONSerialization.jsonObject(with: partManifest) as? [String: Any]
+        precondition(readPart.terminationStatus == 0 && partFields?["source_session_id"] as? String == saved.id)
+        precondition(partFields?["start_elapsed_seconds"] as? Double == 10 && partFields?["end_elapsed_seconds"] as? Double == 20)
         // No names in session.json; upload allowlist excludes the sidecar.
         let metadata = try String(contentsOf: writer.folder.appendingPathComponent("session.json"), encoding: .utf8)
         precondition(!metadata.contains("Private project") && !metadata.contains("Private task"))
