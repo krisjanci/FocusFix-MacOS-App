@@ -1,8 +1,84 @@
 // MARK: - FF: NOTIFICATIONS
-// Creates quiet macOS reminders and routes their buttons back to FocusFix. The OS can still delay or hide banners.
+// Delivers recording prompts and routes their actions back to FocusFix.
 
-import Foundation
+import AppKit
+import SwiftUI
 import UserNotifications
+
+enum PromptDelivery: String {
+    case window, notification
+}
+
+enum PromptKind: String, CaseIterable, Identifiable {
+    case breakReminder = "Break reminders"
+    case breakFinished = "Break finished"
+    case checkIn = "Survey check-ins"
+    case leetCode = "LeetCode surveys"
+
+    var id: Self { self }
+
+    var preferenceKey: String {
+        switch self {
+        case .breakReminder: "focusfix.promptDelivery.break"
+        case .breakFinished: "focusfix.promptDelivery.breakFinished"
+        case .checkIn: "focusfix.promptDelivery.checkIn"
+        case .leetCode: "focusfix.promptDelivery.leetCode"
+        }
+    }
+
+    var delivery: PromptDelivery {
+        UserDefaults.standard.string(forKey: preferenceKey).flatMap(PromptDelivery.init(rawValue:)) ?? .window
+    }
+}
+
+struct PromptButton {
+    let title: String
+    let action: String
+}
+
+@MainActor
+final class FloatingPrompts {
+    private var panels: [PromptKind: NSPanel] = [:]
+
+    func show(_ kind: PromptKind, title: String, message: String, buttons: [PromptButton],
+              onAction: @escaping (String) -> Void) {
+        hide(kind)
+        let view = VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            Text(message).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                ForEach(buttons, id: \.action) { button in
+                    Button(button.title) { onAction(button.action) }
+                }
+            }
+        }
+        .padding(18)
+        .frame(width: 350, alignment: .leading)
+        let host = NSHostingController(rootView: view)
+        let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.title = "FocusFix"
+        panel.contentViewController = host
+        panel.setContentSize(host.view.fittingSize)
+        panel.isFloatingPanel = true
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        let pointer = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
+        if let frame = screen?.visibleFrame {
+            let offset = CGFloat(PromptKind.allCases.firstIndex(of: kind) ?? 0) * 30
+            panel.setFrameTopLeftPoint(NSPoint(x: frame.maxX - panel.frame.width - 18 - offset,
+                                              y: frame.maxY - 18 - offset))
+        }
+        panels[kind] = panel
+        panel.orderFrontRegardless()
+    }
+
+    func hide(_ kind: PromptKind) {
+        panels.removeValue(forKey: kind)?.orderOut(nil)
+    }
+}
 
 @MainActor
 struct SystemNotificationPermissionClient: NotificationPermissionClient {
@@ -28,11 +104,14 @@ struct SystemNotificationPermissionClient: NotificationPermissionClient {
 final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
     var onAction: ((String, String, String) -> Void)?
     var onStatus: ((String?) -> Void)?
+    var onLeetCodeAction: ((Bool) -> Void)?
     private let center = UNUserNotificationCenter.current()
+    private let floating = FloatingPrompts()
     private var generation = 0
     private var breakIDs: Set<String> = []
     private var checkInID: String?
     private var checkInGeneration = 0
+    private var leetCodeNotificationID: String?
 
     // Register break/check-in action buttons and remove stale notifications from earlier runs.
     func configure() {
@@ -46,9 +125,11 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "break_prompt", actions: [take, snooze, skip], intentIdentifiers: []),
             UNNotificationCategory(identifier: "break_finished", actions: [back], intentIdentifiers: []),
-            UNNotificationCategory(identifier: "work_check_in", actions: [answer, skipCheckIn], intentIdentifiers: [])
+            UNNotificationCategory(identifier: "work_check_in", actions: [answer, skipCheckIn], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "leetcode_check_in", actions: [answer, skipCheckIn], intentIdentifiers: [])
         ])
         clear()
+        clearLeetCode()
     }
     // Show either a break suggestion or a break-timer-finished banner for the current prompt.
     func send(session: String, token: String, finished: Bool, screenUse: Bool = false, workPeriodID: String = "") {
@@ -60,7 +141,19 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
         content.body = finished ? "Return when you're ready. Extra time away is included in your break." : "Take a break, snooze, or skip this reminder. Use End work in FocusFix when you finish working."
         content.categoryIdentifier = finished ? "break_finished" : "break_prompt"
         content.userInfo = ["session": session, "token": token, "work_period_id": workPeriodID, "policy_version": ReminderRequest.policyVersion]
-        // No sound, no forced foreground window, and only one prompt per decision.
+        let kind: PromptKind = finished ? .breakFinished : .breakReminder
+        if kind.delivery == .window {
+            let buttons = finished ? [PromptButton(title: "I’m back", action: "back")] : [
+                PromptButton(title: "Take a break", action: "take"),
+                PromptButton(title: "Snooze 10 min", action: "snooze"),
+                PromptButton(title: "Skip", action: "skip")
+            ]
+            floating.show(kind, title: content.title, message: content.body, buttons: buttons) { [weak self] action in
+                self?.floating.hide(kind)
+                self?.onAction?(session, token, action)
+            }
+            return
+        }
         Task {
             do {
                 try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
@@ -76,7 +169,7 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
         clearBreaks()
         clearCheckIn()
         // On launch/start/stop also remove leftovers from earlier app runs.
-        let reminderCategories: Set<String> = ["break_prompt", "break_finished", "work_check_in"]
+        let reminderCategories: Set<String> = ["break_prompt", "break_finished", "work_check_in", "leetcode_check_in"]
         center.getPendingNotificationRequests { [weak self] requests in
             let ids = requests.filter { reminderCategories.contains($0.content.categoryIdentifier) }.map(\.identifier)
             Task { @MainActor [weak self] in self?.removeStaleReminders(ids, delivered: false) }
@@ -92,12 +185,15 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
     private func removeStaleReminders(_ candidates: [String], delivered: Bool) {
         let ids = Self.staleReminderIDs(candidates, activeBreakIDs: breakIDs, activeCheckInID: checkInID)
+            .filter { $0 != leetCodeNotificationID }
         if delivered { center.removeDeliveredNotifications(withIdentifiers: ids) }
         else { center.removePendingNotificationRequests(withIdentifiers: ids) }
     }
     // Remove break reminders without clearing a separate survey reminder.
     func clearBreaks() {
         generation += 1
+        floating.hide(.breakReminder)
+        floating.hide(.breakFinished)
         center.removePendingNotificationRequests(withIdentifiers: Array(breakIDs))
         center.removeDeliveredNotifications(withIdentifiers: Array(breakIDs))
         breakIDs.removeAll()
@@ -113,6 +209,16 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
         content.body = CheckInPromptCopy.question
         content.categoryIdentifier = "work_check_in"
         content.userInfo = ["session": session, "token": token]
+        if PromptKind.checkIn.delivery == .window {
+            floating.show(.checkIn, title: content.title, message: content.body, buttons: [
+                PromptButton(title: "Answer", action: "answer_check_in"),
+                PromptButton(title: "Skip", action: "skip_check_in")
+            ]) { [weak self] action in
+                self?.floating.hide(.checkIn)
+                self?.onAction?(session, token, action)
+            }
+            return
+        }
         Task {
             do {
                 try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
@@ -128,12 +234,57 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
     // Remove only the check-in notification and invalidate its pending callbacks.
     func clearCheckIn() {
         checkInGeneration += 1
+        floating.hide(.checkIn)
         if let checkInID {
             center.removePendingNotificationRequests(withIdentifiers: [checkInID])
             center.removeDeliveredNotifications(withIdentifiers: [checkInID])
         }
         checkInID = nil
     }
+    func sendLeetCode(id: UUID, closing: Bool) {
+        clearLeetCode()
+        let title = closing ? "LeetCode closing survey" : "LeetCode opening survey"
+        let message = closing ? "Rate your fatigue and enter the names of accepted problems." : "Rate your mental fatigue at the start of this work period."
+        let token = "focusfix-leetcode-\(id)-\(closing ? "close" : "open")"
+        leetCodeNotificationID = token
+        if PromptKind.leetCode.delivery == .window {
+            floating.show(.leetCode, title: title, message: message, buttons: [
+                PromptButton(title: "Answer", action: "answer_check_in"),
+                PromptButton(title: "Skip", action: "skip_check_in")
+            ]) { [weak self] action in self?.leetCodeAction(token: token, action: action) }
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = message
+        content.categoryIdentifier = "leetcode_check_in"
+        content.userInfo = ["focusfix_leetcode": token]
+        Task {
+            do {
+                try await center.add(UNNotificationRequest(identifier: token, content: content, trigger: nil))
+                if leetCodeNotificationID != token {
+                    center.removePendingNotificationRequests(withIdentifiers: [token])
+                    center.removeDeliveredNotifications(withIdentifiers: [token])
+                }
+            } catch {
+                onStatus?("Couldn’t deliver the LeetCode survey. You can answer it from the FocusFix menu bar.")
+            }
+        }
+    }
+
+    func clearLeetCode() {
+        floating.hide(.leetCode)
+        guard let id = leetCodeNotificationID else { return }
+        leetCodeNotificationID = nil
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+    }
+
+    private func leetCodeAction(token: String, action: String) {
+        guard token == leetCodeNotificationID else { return }
+        onLeetCodeAction?(action == "skip_check_in")
+    }
+
     // Allow a banner/list entry even while FocusFix is the foreground app.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -148,6 +299,14 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
                 if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                     BadgeController.shared.requestCollection()
                 }
+                completionHandler()
+            }
+            return
+        }
+        if let token = info["focusfix_leetcode"] as? String {
+            let action = response.actionIdentifier
+            Task { @MainActor [weak self] in
+                self?.leetCodeAction(token: token, action: action)
                 completionHandler()
             }
             return
