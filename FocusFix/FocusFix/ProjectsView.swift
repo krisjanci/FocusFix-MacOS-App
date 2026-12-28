@@ -20,6 +20,7 @@ struct ProjectsView: View {
     @State private var error: String?
     @State private var settled: Set<UUID> = []
     @State private var swiping: Set<UUID> = []
+    @State private var showingArchivedProjects = false
     @State private var deletion: WorkProject?
     @State private var editingList = false
     @State private var dragSource: ChecklistDragItem?
@@ -33,7 +34,7 @@ struct ProjectsView: View {
     @FocusState private var renameFocus: UUID?
     private let teal = Color(red: 0.02, green: 0.60, blue: 0.54)
 
-    private var project: WorkProject? { store.projects.first { $0.id == selectedProject } }
+    private var project: WorkProject? { store.activeProjects.first { $0.id == selectedProject } }
     private var usesReducedMotion: Bool { reduceMotionOverride ?? reduceMotion }
     private var animation: Animation? { usesReducedMotion ? nil : .spring(duration: 0.45, bounce: 0.12) }
 
@@ -101,9 +102,14 @@ struct ProjectsView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingArchivedProjects) { archivedProjects }
         .onExitCommand(perform: cancelEditingOrGoBack)
-        .confirmationDialog("Delete project and its tasks? Recorded work will be kept.", isPresented: Binding(
+        .confirmationDialog("Archive or delete this project? Recorded work will be kept.", isPresented: Binding(
             get: { deletion != nil }, set: { if !$0 { deletion = nil } }), titleVisibility: .visible) {
+                Button("Archive project") {
+                    if let deletion { perform { try store.setProjectArchived(deletion.id, archived: true) } }
+                    deletion = nil
+                }
                 Button("Delete project", role: .destructive) {
                     if let deletion { perform { try store.deleteProject(deletion.id) } }
                     deletion = nil
@@ -112,9 +118,9 @@ struct ProjectsView: View {
             }
         .onChange(of: store.projects) { _, values in
             tracker.reconcileWorkAssignment(projects: values)
-            projectsExpansion.clamp(total: values.count)
+            projectsExpansion.clamp(total: store.activeProjects.count)
             tasksExpansion.clamp(total: project?.tasks.count ?? 0)
-            if let editingProject, !values.contains(where: { $0.id == editingProject }) { self.editingProject = nil }
+            if let editingProject, !store.activeProjects.contains(where: { $0.id == editingProject }) { self.editingProject = nil }
             if let editingTask, project?.tasks.contains(where: { $0.id == editingTask }) != true { self.editingTask = nil }
         }
         .task(id: project?.tasks) {
@@ -185,12 +191,13 @@ struct ProjectsView: View {
 
     private var projectList: some View {
         GeometryReader { geometry in
+            let active = store.activeProjects
             let rowHeight = max(52, projectsExpansion.rowHeight(available: geometry.size.height,
-                reserved: store.projects.count > 8 ? 60 : 30, divider: 1))
+                reserved: active.count > 8 ? 60 : 30, divider: 1))
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(store.projects[projectsExpansion.range(total: store.projects.count)])) { value in
+                        ForEach(Array(active[projectsExpansion.range(total: active.count)])) { value in
                             HStack(spacing: 10) {
                                 projectColorControl(value)
                                 if editingProject == value.id {
@@ -224,25 +231,65 @@ struct ProjectsView: View {
                                         .buttonStyle(.plain).accessibilityLabel("Open \(value.name)")
                                 }
                             }.frame(height: rowHeight)
-                            .modifier(ChecklistReorderRow(item: .project(value.id), enabled: editingProject != value.id, source: $dragSource, insertion: $insertion) { dragging, after in
+                            .modifier(ChecklistReorderRow(item: .project(value.id), enabled: !value.isRandomTasks && editingProject != value.id, source: $dragSource, insertion: $insertion) { dragging, after in
                                 guard case .project(let id) = dragging else { return }
                                 perform { try store.moveProject(id, relativeTo: value.id, after: after) }
                             })
-                            .accessibilityAction(named: "Move up") { moveProject(value, direction: -1) }
-                            .accessibilityAction(named: "Move down") { moveProject(value, direction: 1) }
+                            .accessibilityActions {
+                                if !value.isRandomTasks {
+                                    if active.dropFirst().first?.id != value.id {
+                                        Button("Move up") { moveProject(value, direction: -1) }
+                                    }
+                                    if active.last?.id != value.id {
+                                        Button("Move down") { moveProject(value, direction: 1) }
+                                    }
+                                }
+                            }
                             Divider()
                         }
                     }
-                    if projectsExpansion.hasMore(total: store.projects.count) {
+                    if projectsExpansion.hasMore(total: active.count) {
                         centeredListButton("chevron.down", width: 36, lighter: true, label: "Show more projects") { expandProjects() }
                     }
                     if projectsExpansion.isExpanded {
                         centeredListButton("chevron.up", width: 36, lighter: true, label: "Show fewer projects") { collapseProjects() }
                     }
-                    centeredListButton("plus", ai: true, label: "New project", action: beginNewProject)
+                    centeredListButton("plus", width: 52, ai: true, archive: true, label: "New project", action: beginNewProject)
                 }
             }.scrollIndicators(.automatic)
         }
+    }
+
+    private var archivedProjects: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Archived Projects").font(.title2.bold())
+                Spacer()
+                Button("Done") { showingArchivedProjects = false; error = nil }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            if store.archivedProjects.isEmpty {
+                Text("No archived projects").foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading) {
+                        ForEach(store.archivedProjects) { value in
+                            HStack {
+                                Circle().fill(Color(tagHex: value.color)).frame(width: 10, height: 10)
+                                Text(value.name)
+                                Spacer()
+                                Button("Restore") { perform { try store.setProjectArchived(value.id, archived: false) } }
+                                    .accessibilityLabel("Restore \(value.name)")
+                            }
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 340, height: 300)
     }
 
     private func projectNameField(_ project: WorkProject) -> some View {
@@ -307,7 +354,7 @@ struct ProjectsView: View {
                             }
                             AIPlanningButton(action: beginAIPlan)
                         } else {
-                            centeredListButton("plus", ai: true, label: "Add task") { showingTaskEntry = true }
+                            centeredListButton("plus", width: 52, ai: true, label: "Add task") { showingTaskEntry = true }
                         }
                     }
                 }.scrollIndicators(.automatic)
@@ -318,10 +365,20 @@ struct ProjectsView: View {
         }
     }
 
-    private func centeredListButton(_ symbol: String, width: CGFloat = 108, lighter: Bool = false, ai: Bool = false,
+    private func centeredListButton(_ symbol: String, width: CGFloat = 108, lighter: Bool = false, ai: Bool = false, archive: Bool = false,
                                     label: String, action: @escaping () -> Void) -> some View {
         HStack {
-            Spacer(minLength: 0)
+            Group {
+                if archive {
+                    Button("Archived") {
+                        guard finishRename() else { return }
+                        error = nil
+                        showingArchivedProjects = true
+                    }
+                } else {
+                    Color.clear.frame(height: 1).accessibilityHidden(true)
+                }
+            }.frame(maxWidth: .infinity, alignment: .trailing)
             Button(action: action) {
                 Image(systemName: symbol).font(.system(size: 13, weight: .medium))
                     .frame(width: width, height: 22)
@@ -333,8 +390,13 @@ struct ProjectsView: View {
                     }
                     .contentShape(RoundedRectangle(cornerRadius: 5))
             }.buttonStyle(.plain).buttonPressFeedback().accessibilityLabel(label).help(label)
-            if ai { AIPlanningButton(action: beginAIPlan) }
-            Spacer(minLength: 0)
+            Group {
+                if ai {
+                    AIPlanningButton(action: beginAIPlan).fixedSize()
+                } else {
+                    Color.clear.frame(height: 1).accessibilityHidden(true)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -351,7 +413,7 @@ struct ProjectsView: View {
     }
     private func expandProjects() {
         guard finishRename() else { return }
-        withAnimation(animation) { projectsExpansion.expand(total: store.projects.count) }
+        withAnimation(animation) { projectsExpansion.expand(total: store.activeProjects.count) }
         dragSource = nil; insertion = nil
     }
     private func collapseProjects() {
@@ -511,14 +573,15 @@ struct ProjectsView: View {
         else { close() }
     }
     private func moveProject(_ project: WorkProject, direction: Int) {
-        guard let index = store.projects.firstIndex(where: { $0.id == project.id }), store.projects.indices.contains(index + direction) else { return }
-        perform { try store.moveProject(project.id, relativeTo: store.projects[index + direction].id, after: direction > 0) }
+        let active = store.activeProjects
+        guard let index = active.firstIndex(where: { $0.id == project.id }), active.indices.contains(index + direction) else { return }
+        perform { try store.moveProject(project.id, relativeTo: active[index + direction].id, after: direction > 0) }
     }
     private func saveProject() {
         perform {
             let id = try store.addProject(projectName, color: projectColor.tagHex)
             selectedProject = id
-            if let position = store.projects.firstIndex(where: { $0.id == id }) { projectsExpansion.reveal(itemAt: position, total: store.projects.count) }
+            if let position = store.activeProjects.firstIndex(where: { $0.id == id }) { projectsExpansion.reveal(itemAt: position, total: store.activeProjects.count) }
             tasksExpansion = ChecklistExpansion(size: 7); cancelTaskEntry()
             projectEditor = false
         }
