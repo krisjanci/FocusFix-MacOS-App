@@ -77,7 +77,7 @@ struct WelcomeView: View {
                     }
                         .buttonStyle(.bordered).controlSize(.large)
                         .keyboardShortcut(.cancelAction)
-                    Text(launch.isPreview ? "Use as guest returns to your app without changing your saved choice." : "Manual recording, breaks and progress work without an account. Automatic recording requires a separate choice in Privacy & Data Sharing. Guest mode is remembered; you can sign in later from Profile.")
+                    Text(launch.isPreview ? "Use as guest returns to your app without changing your saved choice." : "Manual recording, breaks and progress work without an account. Automatic recording requires a separate choice in Settings → Recording. Guest mode is remembered; you can sign in later from Profile.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.padding(30).frame(maxWidth: .infinity, alignment: .leading)
@@ -112,6 +112,7 @@ struct CollectorRootView: View {
     @ObservedObject var account: AccountController
     @Binding var launchFinished: Bool
     @ObservedObject private var tour = QuickTourController.shared
+    @EnvironmentObject private var profileNavigation: ProfileNavigation
 
     // Keep existing modal check-ins intact; the requested tour waits until they close.
     private var canShowTour: Bool {
@@ -121,16 +122,26 @@ struct CollectorRootView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        let showsTour = tour.isPresented && canShowTour
+        let showsProfile = launchFinished && profileNavigation.isPresented && canShowTour && !showsTour
+        let hidesMainContent = showsTour || showsProfile
         Group {
             if launch.page == .app { ContentView(tracker: tracker) }
             else { WelcomeView(launch: launch, account: account) }
         }
-        .disabled(tour.isPresented && canShowTour)
-        .opacity(tour.isPresented && canShowTour ? 0 : 1)
-        .allowsHitTesting(launchFinished && !(tour.isPresented && canShowTour))
-        .accessibilityHidden(!launchFinished || (tour.isPresented && canShowTour))
+        .disabled(hidesMainContent)
+        .opacity(hidesMainContent ? 0 : 1)
+        .allowsHitTesting(launchFinished && !hidesMainContent)
+        .accessibilityHidden(!launchFinished || hidesMainContent)
+        .overlay(alignment: .topLeading) {
+            if showsProfile {
+                FocusFixSettings(section: $profileNavigation.section, close: profileNavigation.close)
+                    .frame(width: PeopleWindowLayout.compactWidth)
+                    .frame(maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
         .overlay {
-            if tour.isPresented && canShowTour && launchFinished {
+            if showsTour && launchFinished {
                 QuickTourView()
             }
         }
@@ -149,6 +160,7 @@ struct CollectorRootView: View {
             if launchFinished { launch.begin() }
         }
         .onChange(of: launchFinished) { _, finished in if finished { launch.begin() } }
+        .onChange(of: tour.isPresented) { _, shown in if shown { profileNavigation.close() } }
         .task(id: "\(launchFinished)-\(launch.page)-\(tour.isPresented)-\(canShowTour)-\(account.needsFirstAccountTour)") {
             if launchFinished && launch.page == .app && !tour.isPresented && canShowTour {
                 if account.needsFirstAccountTour {
