@@ -254,7 +254,7 @@ struct ProjectsView: View {
                     if projectsExpansion.isExpanded {
                         centeredListButton("chevron.up", width: 36, lighter: true, label: "Show fewer projects") { collapseProjects() }
                     }
-                    centeredListButton("plus", width: 52, ai: true, archive: true, label: "New project", action: beginNewProject)
+                    centeredListButton("plus", ai: true, archive: true, label: "New project", action: beginNewProject)
                 }
             }.scrollIndicators(.automatic)
         }
@@ -354,7 +354,7 @@ struct ProjectsView: View {
                             }
                             AIPlanningButton(action: beginAIPlan)
                         } else {
-                            centeredListButton("plus", width: 52, ai: true, label: "Add task") { showingTaskEntry = true }
+                            centeredListButton("plus", ai: true, label: "Add task") { showingTaskEntry = true }
                         }
                     }
                 }.scrollIndicators(.automatic)
@@ -367,37 +367,41 @@ struct ProjectsView: View {
 
     private func centeredListButton(_ symbol: String, width: CGFloat = 108, lighter: Bool = false, ai: Bool = false, archive: Bool = false,
                                     label: String, action: @escaping () -> Void) -> some View {
-        HStack {
-            Group {
-                if archive {
-                    Button("Archived") {
-                        guard finishRename() else { return }
-                        error = nil
-                        showingArchivedProjects = true
-                    }
-                } else {
-                    Color.clear.frame(height: 1).accessibilityHidden(true)
-                }
-            }.frame(maxWidth: .infinity, alignment: .trailing)
-            Button(action: action) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .medium))
-                    .frame(width: width, height: 22)
-                    .background {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06))
-                            if lighter { RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.1)) }
+        GeometryReader { geometry in
+            let spacing: CGFloat = 8
+            let sideWidth = max(0, (geometry.size.width - width - 2 * spacing) / 2)
+            HStack(spacing: spacing) {
+                Group {
+                    if archive {
+                        Button("Archived") {
+                            guard finishRename() else { return }
+                            error = nil
+                            showingArchivedProjects = true
                         }
+                    } else {
+                        Color.clear.accessibilityHidden(true)
                     }
-                    .contentShape(RoundedRectangle(cornerRadius: 5))
-            }.buttonStyle(.plain).buttonPressFeedback().accessibilityLabel(label).help(label)
-            Group {
-                if ai {
-                    AIPlanningButton(action: beginAIPlan).fixedSize()
-                } else {
-                    Color.clear.frame(height: 1).accessibilityHidden(true)
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        }
+                }.frame(width: sideWidth, alignment: .trailing)
+                Button(action: action) {
+                    Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+                        .frame(width: width, height: 22)
+                        .background {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06))
+                                if lighter { RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.1)) }
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 5))
+                }.buttonStyle(.plain).buttonPressFeedback().accessibilityLabel(label).help(label)
+                Group {
+                    if ai {
+                        AIPlanningButton(action: beginAIPlan).fixedSize()
+                    } else {
+                        Color.clear.accessibilityHidden(true)
+                    }
+                }.frame(width: sideWidth, alignment: .leading)
+            }.frame(maxHeight: .infinity)
+        }.frame(height: ai ? 26 : 22)
     }
 
     private func beginAIPlan() {
