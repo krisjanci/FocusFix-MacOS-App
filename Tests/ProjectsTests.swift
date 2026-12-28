@@ -84,26 +84,43 @@ import Foundation
 
         let second = try store.addProject("Second project", color: "#168B80")
         try store.recordWork(on: id, at: Date(timeIntervalSince1970: 10))
-        precondition(store.projects.map(\.id) == [id, random.id, second])
+        precondition(store.projects.map(\.id) == [random.id, id, second])
         try store.recordWork(on: second, at: Date(timeIntervalSince1970: 20))
-        precondition(store.projects.map(\.id) == [second, id, random.id])
+        precondition(store.projects.map(\.id) == [random.id, second, id])
         // Reads, task edits, project edits, and completion do not promote a project.
         _ = project()
         try store.renameTask(original[0], project: id, title: "Still second")
         try store.editProject(id, name: "Still second", color: "#168B80")
         try store.completeTask(original[0], project: id)
-        precondition(store.projects.map(\.id) == [second, id, random.id])
+        precondition(store.projects.map(\.id) == [random.id, second, id])
         precondition(project().lastWorkedAt == Date(timeIntervalSince1970: 10))
         try store.moveProject(random.id, relativeTo: second)
         precondition(store.projects.map(\.id) == [random.id, second, id])
         try store.moveProject(random.id, relativeTo: id, after: true)
-        precondition(store.projects.map(\.id) == [second, id, random.id])
+        precondition(store.projects.map(\.id) == [random.id, second, id])
         precondition(ProjectStore(file: file).projects == store.projects)
         // Manual ordering persists on reload; the next work action promotes its project again.
-        try store.moveProject(second, relativeTo: random.id, after: true)
-        precondition(ProjectStore(file: file).projects.map(\.id) == [id, random.id, second])
+        try store.moveProject(id, relativeTo: random.id, after: true)
+        precondition(ProjectStore(file: file).projects.map(\.id) == [random.id, id, second])
         try store.recordWork(on: second, at: Date(timeIntervalSince1970: 30))
-        precondition(store.projects.map(\.id) == [second, id, random.id])
+        precondition(store.projects.map(\.id) == [random.id, second, id])
+        try store.moveProject(id, relativeTo: random.id)
+        precondition(store.projects.map(\.id) == [random.id, second, id])
+
+        fails { try store.setProjectArchived(random.id, archived: true) }
+        let archivedTask = try store.addTask("Keep this task", project: second)
+        try store.setProjectArchived(second, archived: true)
+        precondition(store.activeProjects.map(\.id) == [random.id, id])
+        precondition(store.archivedProjects.map(\.id) == [second])
+        precondition(!TaskSchedule.entries(in: store.projects).contains { $0.task.id == archivedTask })
+        fails { try store.recordWork(on: second) }
+        let reopened = ProjectStore(file: file)
+        precondition(reopened.archivedProjects == store.archivedProjects)
+        precondition(reopened.archivedProjects.first?.tasks.first?.id == archivedTask)
+        try store.setProjectArchived(second, archived: false)
+        precondition(store.archivedProjects.isEmpty)
+        precondition(store.activeProjects.map(\.id) == [random.id, second, id])
+        precondition(TaskSchedule.entries(in: store.projects).contains { $0.task.id == archivedTask })
         let completedProject = try store.addProject("Completed order", color: "#168B80")
         for title in ["A", "B", "C"] { try store.addTask(title, project: completedProject) }
         let completedIDs = store.projects.first { $0.id == completedProject }!.tasks.map(\.id)
@@ -135,9 +152,9 @@ import Foundation
         precondition(ProjectStore(file: legacyFile).projects == migrated.projects)
         // An existing Random Tasks folder is adopted without changing historical references.
         var existing = legacy; existing.name = "Random Tasks"
-        try JSONEncoder().encode([existing]).write(to: legacyFile)
+        try JSONEncoder().encode([WorkProject(name: "Other", color: "#168B80"), existing]).write(to: legacyFile)
         let adopted = ProjectStore(file: legacyFile)
-        precondition(adopted.projects.count == 1 && adopted.projects[0].isRandomTasks)
+        precondition(adopted.projects.count == 2 && adopted.projects[0].isRandomTasks)
         precondition(adopted.projects[0].id == existing.id && adopted.projects[0].tasks == existing.tasks)
         fails { try adopted.deleteProject(existing.id) }
 
