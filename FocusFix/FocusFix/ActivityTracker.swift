@@ -360,7 +360,7 @@ final class ActivityTracker: ObservableObject {
         guard task?.completedAt == nil else { throw SessionTags.TagError("Uncheck this task before working on it.") }
         let beginsWork = !isWorking
         if beginsWork { requestStart() }
-        guard isWorking, let writer else { return }
+        guard isWorking else { return }
         let assignment = WorkAssignment(projectID: project?.id, projectName: project?.name,
             projectColor: project?.color, taskID: task?.id, taskTitle: task?.title)
         let time = now
@@ -368,6 +368,16 @@ final class ActivityTracker: ObservableObject {
             stop(reason: "capture_gap", observedEnd: lastObservedTime)
             throw SessionTags.TagError("Recording stopped after an activity gap. Start work again.")
         }
+        let changedPart = workAssignment.projectID != assignment.projectID || workAssignment.taskID != assignment.taskID
+        if !beginsWork, changedPart, workAssignment.projectID != nil {
+            do {
+                try rotateRecording(at: time, reason: "assignment_changed", nextAssignment: assignment)
+            } catch {
+                fail(error)
+                throw error
+            }
+        }
+        guard let writer else { return }
         // A task-row start owns the entire new work period, including its first fraction of a second.
         let effectiveTime = beginsWork ? (writer.contract.intervals.last?.start ?? time) : time
         defer { lastObservedTime = max(lastObservedTime, writer.contract.observedThrough) }
@@ -446,8 +456,13 @@ final class ActivityTracker: ObservableObject {
     func endWork() {
         guard isRecording, userContext == .work else { return }
         LeetCodeStudy.shared.endWork()
-        if recordingMode == .automatic { setContext(.unknown) }
-        else { stop(reason: "end_work") }
+        if recordingMode == .automatic {
+            setContext(.unknown)
+            if isRecording, workAssignment.projectID != nil {
+                do { try rotateRecording(at: now, reason: "end_work", nextAssignment: .some(.none)) }
+                catch { fail(error) }
+            }
+        } else { stop(reason: "end_work") }
     }
     private func setContext(_ context: ActivityContext, source: ContextSource = .userAction) {
         let context: ActivityContext = context == .work ? .work : .unknown
@@ -831,7 +846,8 @@ final class ActivityTracker: ObservableObject {
                 }
             })
     }
-    private func rotateRecording(at time: Double, reason: String = "local_day_rotation") throws {
+    private func rotateRecording(at time: Double, reason: String = "local_day_rotation",
+                                 nextAssignment: WorkAssignment? = nil) throws {
         guard let previous = writer, let context = previous.contract.intervals.last else { return }
         if breakPolicy.phase != .resting { append(mouse.stop(at: time)) }
         try previous.finish(startedAt: startedAt, duration: time, reason: reason)
@@ -852,9 +868,13 @@ final class ActivityTracker: ObservableObject {
         let replacement = try RecordingWriter(root: SessionFiles.pendingRoot(in: root), id: UUID().uuidString,
             startedAt: nextStart, mode: recordingMode, continuingContract: next, researchIdentity: capturedResearchIdentity, studyConfiguration: sessionStudyConfiguration, surveyOptions: sessionSurveyOptions,
             tags: sessionTags, tagColors: sessionTagColors, conditions: sessionConditions)
-        try replacement.selectAssignment(workAssignment, at: time)
+        let continuingAssignment = nextAssignment ?? workAssignment
+        try replacement.selectAssignment(continuingAssignment, at: time)
         writer = replacement; sessionFolder = replacement.folder
-        LeetCodeStudy.shared.addSegment(replacement.contract.segmentID)
+        workAssignment = continuingAssignment
+        if continuingAssignment.projectID == LeetCodeStudy.shared.period?.projectID {
+            LeetCodeStudy.shared.addSegment(replacement.contract.segmentID)
+        }
         segmentWorkDays = [:]; pendingWorkSlices = []; segmentWorkIntervals = []
         captureAccountKey = activeAccountKey
         segmentWorkOwner = SocialController.shared.declaredWorkScope.map { DeclaredWorkOwner(ownerID: $0.owner, origin: $0.origin) }
@@ -867,6 +887,9 @@ final class ActivityTracker: ObservableObject {
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Recording a FocusFix session")
         guard inputMonitor.isEnabled else { throw CocoaError(.fileWriteUnknown) }
         resetMouse(at: time, phase: activityPhase)
+        if timedCheckInPending, timedCheckInSheet == nil, let token = timedCheckInPolicy.current?.id {
+            breakNotifications.sendCheckIn(session: replacement.folder.lastPathComponent, token: token)
+        }
         refreshSessions()
         // Break policy, work intent, cooldown, progress clock and monotonic origin continue.
     }
