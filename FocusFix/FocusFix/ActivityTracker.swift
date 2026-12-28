@@ -348,7 +348,7 @@ final class ActivityTracker: ObservableObject {
     // The same explicit start path serves task rows and the main Start work button.
     func workOn(project: WorkProject?, task: ProjectTask? = nil, promoteProject: Bool = true) throws {
         let requestedProject = project
-        let project = requestedProject.flatMap { requested in ProjectStore.shared.projects.first { $0.id == requested.id } }
+        let project = requestedProject.flatMap { requested in ProjectStore.shared.activeProjects.first { $0.id == requested.id } }
         guard requestedProject == nil || project != nil else { throw SessionTags.TagError("This project no longer exists.") }
         let requestedTask = task
         let task = requestedTask.flatMap { requested in project?.tasks.first { $0.id == requested.id } }
@@ -426,7 +426,7 @@ final class ActivityTracker: ObservableObject {
 
     func reconcileWorkAssignment(projects: [WorkProject]) {
         guard isWorking, let id = workAssignment.projectID else { return }
-        let project = projects.first { $0.id == id }
+        let project = projects.first { $0.id == id && !$0.isArchived }
         let task = project?.tasks.first { $0.id == workAssignment.taskID && $0.completedAt == nil }
         let updated = WorkAssignment(projectID: project?.id, projectName: project?.name,
             projectColor: project?.color, taskID: task?.id, taskTitle: task?.title)
