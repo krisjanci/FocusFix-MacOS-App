@@ -1,41 +1,23 @@
-// Profile contains identity and practice tools; privacy controls live in Settings.
+import Combine
 import SwiftUI
 
-struct SharingView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.openWindow) private var openWindow
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    Label("Your profile", systemImage: "person.crop.circle").font(.title2.weight(.semibold))
-                    Spacer()
-                    Button("Done") { dismiss() }.buttonPressFeedback().keyboardShortcut(.cancelAction)
-                }
-                ProfileEditor()
-                Divider()
-                AccountControls()
-                Divider()
-                HStack(spacing: 16) {
-                    Button {
-                        dismiss()
-                        Task { @MainActor in
-                            await Task.yield()
-                            openWindow(id: "tracking")
-                            NSApp.activate(ignoringOtherApps: true)
-                        }
-                    } label: { Label("Test tracking", systemImage: "keyboard") }.buttonPressFeedback()
-                    QuickTourButton(beforeOpen: { dismiss() })
-                }
-                SettingsLink { Label("Privacy & Data Sharing settings", systemImage: "hand.raised") }
-                Text("Your photo visibility is managed in Privacy & Data Sharing settings. Signing in never enables recording or development sharing.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }.padding(26)
-        }.frame(width: 510, height: 540)
+@MainActor
+final class ProfileNavigation: ObservableObject {
+    @Published var section = SettingsSection.profile
+    @Published var isPresented = false
+
+    func open(_ section: SettingsSection = .profile) {
+        self.section = section
+        isPresented = true
+    }
+
+    func close() {
+        isPresented = false
     }
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
+    case profile = "Profile"
     case general = "General"
     case recording = "Recording"
     case reminders = "Reminders & Surveys"
@@ -46,6 +28,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .profile: "person.crop.circle"
         case .general: "gearshape"
         case .recording: "record.circle"
         case .reminders: "bell"
@@ -60,31 +43,47 @@ struct FocusFixSettingsLayout<Content: View>: View {
     @ViewBuilder var content: (SettingsSection) -> Content
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             List(SettingsSection.allCases, selection: $section) { item in
-                Label(item.rawValue, systemImage: item.symbol).tag(item)
+                HStack(spacing: 8) {
+                    Image(systemName: item.symbol)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 17)
+                        .accessibilityHidden(true)
+                    Text(item.rawValue)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .tag(item)
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 185, ideal: 205)
-        } detail: {
+            .frame(width: 156)
+            .accessibilityLabel("Profile and settings sections")
+            Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(section.rawValue).font(.title2.weight(.semibold))
+                    Text(section == .profile ? "Your profile" : section.rawValue)
+                        .font(.title2.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
                     content(section)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(24)
+                .padding(18)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .id(section)
         }
     }
 }
 
 struct FocusFixSettings: View {
+    @Binding var section: SettingsSection
+    let close: () -> Void
+    @Environment(\.openWindow) private var openWindow
     @ObservedObject private var tracker = ActivityTracker.shared
     @ObservedObject private var automatic = AutomaticRecordingPreferences.shared
     @StateObject private var login = LoginLaunch()
     @AppStorage("focusfix.screenUseReminders") private var screenUseReminders = false
-    @State private var section = SettingsSection.general
     @AppStorage(LeetCodeStudy.preferenceKey) private var leetCodeEnabled = false
     @ObservedObject private var leetCode = LeetCodeStudy.shared
     @State private var automaticConsentPresented = false
@@ -92,31 +91,23 @@ struct FocusFixSettings: View {
     @State private var recordingConsentPresented = false
 
     var body: some View {
-        FocusFixSettingsLayout(section: $section) { selection in
-            switch selection {
-            case .general:
-                Toggle("Launch at login", isOn: Binding(get: { login.requested }, set: { login.setEnabled($0) }))
-                Text(login.explanation).font(.caption).foregroundStyle(.secondary)
-                if let error = login.error { Text(error).font(.caption).foregroundStyle(.red) }
-            case .recording:
-                recordingSettings
-            case .reminders:
-                reminderSettings
-            case .privacy:
-                ProfilePhotoPrivacySettings()
-                DisclosureGroup("What is recorded and where it is stored") { PrivacyNoticeDetails().padding(.top, 8) }
-                Divider()
-                DevelopmentSharingControls()
-                if let privacy = AppLinks.privacy { Link("Privacy policy", destination: privacy).buttonPressFeedback() }
-            case .help:
-                QuickTourButton()
-                Link("Support on GitHub", destination: AppLinks.support).buttonPressFeedback()
-                Text("Support issues are public. Keep personal information and recordings private.")
-                    .font(.caption).foregroundStyle(.secondary)
-                AdvancedSettingsView(tracker: tracker)
+        VStack(spacing: 0) {
+            ZStack {
+                Text("Profile & Settings").font(.headline).accessibilityAddTraits(.isHeader)
+                HStack {
+                    Button(action: close) { Label("Back", systemImage: "chevron.left") }
+                        .buttonPressFeedback()
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel("Back to FocusFix")
+                    Spacer()
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Divider()
+            FocusFixSettingsLayout(section: $section, content: settingsContent)
         }
-        .frame(minWidth: 650, minHeight: 450)
+        .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $recordingConsentPresented, onDismiss: { recordingEnabled = RecordingNotice().enabled }) {
             RecordingNoticeView(tracker: tracker).interactiveDismissDisabled()
         }
@@ -124,7 +115,44 @@ struct FocusFixSettings: View {
             AutomaticRecordingNoticeView(onEnable: { automatic.enable() })
         }
         .onAppear { recordingEnabled = RecordingNotice().enabled; login.refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            recordingEnabled = RecordingNotice().enabled
+            login.refresh()
+        }
+    }
+
+    @ViewBuilder private func settingsContent(_ selection: SettingsSection) -> some View {
+        switch selection {
+        case .profile:
+            ProfileEditor()
+            Divider()
+            AccountControls()
+        case .general:
+            Toggle("Launch at login", isOn: Binding(get: { login.requested }, set: { login.setEnabled($0) }))
+            Text(login.explanation).font(.caption).foregroundStyle(.secondary)
+            if let error = login.error { Text(error).font(.caption).foregroundStyle(.red) }
+        case .recording:
+            recordingSettings
+        case .reminders:
+            reminderSettings
+        case .privacy:
+            ProfilePhotoPrivacySettings()
+            DisclosureGroup("What is recorded and where it is stored") { PrivacyNoticeDetails().padding(.top, 8) }
+            Divider()
+            DevelopmentSharingControls()
+            if let privacy = AppLinks.privacy { Link("Privacy policy", destination: privacy).buttonPressFeedback() }
+        case .help:
+            QuickTourButton(beforeOpen: close)
+            Button {
+                close()
+                openWindow(id: "tracking")
+                NSApp.activate()
+            } label: { Label("Test tracking", systemImage: "keyboard") }.buttonPressFeedback()
+            Link("Support on GitHub", destination: AppLinks.support).buttonPressFeedback()
+            Text("Support issues are public. Keep personal information and recordings private.")
+                .font(.caption).foregroundStyle(.secondary)
+            AdvancedSettingsView(tracker: tracker)
+        }
     }
 
     private var recordingSettings: some View {
