@@ -4,7 +4,170 @@
 import SwiftUI
 import AppKit
 
+enum RecordingLibraryMode: String, CaseIterable {
+    case named = "By project and task"
+    case originals = "Original recordings"
+}
+
+struct RecordingLibraryLayout<Content: View>: View {
+    @Binding var mode: RecordingLibraryMode
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Saved Recordings").font(.title2.weight(.semibold))
+                Spacer()
+                Picker("Recording view", selection: $mode) {
+                    ForEach(RecordingLibraryMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }.padding(20)
+            Divider()
+            content()
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+struct NamedRecordingRow: View {
+    let title: String
+    let startedAt: Date
+    let duration: Double
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "doc.text").font(.title2).foregroundStyle(.teal)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.headline)
+                Text(startedAt.formatted(date: .abbreviated, time: .standard))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(RecordingCoverage.time(duration)).monospacedDigit()
+        }
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct NamedRecordingsView: View {
+    @ObservedObject var tracker: ActivityTracker
+    @State private var recordings: [NamedRecording] = []
+    @State private var selection = Set<NamedRecording.ID>()
+    @State private var loading = true
+    @State private var loadError: String?
+    @State private var exportError: String?
+    @State private var exporting = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if loading {
+                ProgressView("Loading saved parts…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let loadError {
+                ContentUnavailableView("Couldn’t load recording parts", systemImage: "exclamationmark.triangle",
+                                       description: Text(loadError))
+            } else if recordings.isEmpty {
+                ContentUnavailableView("No saved project or task recordings", systemImage: "doc.text",
+                    description: Text("Start Work on a project or task to save named parts here."))
+            } else {
+                List(selection: $selection) {
+                    ForEach(recordings) { part in
+                        NamedRecordingRow(title: part.title, startedAt: part.startedAt, duration: part.end - part.start)
+                            .tag(part.id)
+                    }
+                }
+                .listStyle(.inset)
+            }
+            Divider()
+            HStack {
+                Button { tracker.refreshSessions() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Refresh recordings").accessibilityLabel("Refresh recordings")
+                Spacer()
+                Button("Export All Parts…") { export(recordings) }
+                    .disabled(recordings.isEmpty || exporting)
+                Button(exporting ? "Exporting…" : "Export Selected Parts…") {
+                    export(recordings.filter { selection.contains($0.id) })
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selection.isEmpty || exporting)
+            }
+            .padding(18)
+        }
+        .task(id: tracker.sessions) {
+            let sessions = tracker.sessions.filter { !tracker.isActive($0) }
+            loading = true
+            loadError = nil
+            let worker = Task.detached(priority: .userInitiated) {
+                try sessions.flatMap { try NamedRecording.parts(in: $0) }
+                    .sorted { $0.startedAt > $1.startedAt }
+            }
+            do {
+                let parts = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+                guard !Task.isCancelled else { return }
+                recordings = parts
+                selection.formIntersection(Set(parts.map(\.id)))
+            } catch {
+                guard !Task.isCancelled else { return }
+                recordings = []
+                selection.removeAll()
+                loadError = error.localizedDescription
+            }
+            loading = false
+        }
+        .alert("Export failed", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+            Button("OK") { exportError = nil }
+        } message: { Text(exportError ?? "") }
+    }
+
+    private func export(_ parts: [NamedRecording]) {
+        guard !parts.isEmpty else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Export recording parts"
+        panel.prompt = "Export here"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        exporting = true
+        Task {
+            let access = destination.startAccessingSecurityScopedResource()
+            defer {
+                if access { destination.stopAccessingSecurityScopedResource() }
+                exporting = false
+            }
+            do {
+                let urls = try await Task.detached(priority: .userInitiated) {
+                    let root = try SessionFiles.root()
+                    return try parts.map { try $0.export(to: destination, root: root) }
+                }.value
+                NSWorkspace.shared.activateFileViewerSelecting(urls)
+            } catch {
+                exportError = error.localizedDescription
+            }
+        }
+    }
+}
+
 struct SessionLibraryView: View {
+    @ObservedObject var tracker: ActivityTracker
+    @State private var mode = RecordingLibraryMode.named
+
+    var body: some View {
+        RecordingLibraryLayout(mode: $mode) {
+            switch mode {
+            case .named: NamedRecordingsView(tracker: tracker)
+            case .originals: OriginalRecordingsView(tracker: tracker)
+            }
+        }
+        .frame(minWidth: 800, minHeight: 450)
+        .onAppear { tracker.refreshSessions() }
+    }
+}
+
+private struct OriginalRecordingsView: View {
     @ObservedObject var tracker: ActivityTracker
     @State private var selection = Set<SavedSession.ID>()
     @State private var expandedDays = Set<String>()
