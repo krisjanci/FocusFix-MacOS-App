@@ -142,36 +142,15 @@ struct ContentView: View {
     private var collectorContent: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 14) {
-                Button { sharingPresented = true } label: {
-                    ProfileAvatar(profile: account.session == nil ? profile.profile : account.profile, size: 30)
-                }.buttonPressFeedback().buttonStyle(.plain).foregroundStyle(.secondary)
-                    .help("Your profile")
-                    .accessibilityLabel((account.session == nil ? profile.profile : account.profile).map { "Profile for \($0.name), your profile" } ?? "Your profile")
-                Image(nsImage: NSApplication.shared.applicationIconImage)
-                    .resizable().scaledToFit().frame(width: 36, height: 36)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("FocusFix").font(.system(size: 25, weight: .semibold, design: .rounded))
-                    Text("FOCUS · REST · REPEAT").font(.system(size: 10, weight: .semibold))
-                        .tracking(2).foregroundStyle(.secondary)
-                }
-                Spacer()
+            CollectorHeader(profile: account.session == nil ? profile.profile : account.profile,
+                            onProfile: { sharingPresented = true }) {
                 WorkStreakBadge(tracker: tracker)
             }
             VStack(spacing: 20) {
             VStack(spacing: 16) {
                 if onBreak, let record = tracker.currentBreak {
-                    Image(systemName: "leaf").font(.system(size: 28, weight: .light)).foregroundStyle(teal)
-                    Text(tracker.breakPhase == .resting ? "TIME TO UNWIND" : "TAKE YOUR TIME")
-                        .font(.caption2.weight(.medium)).tracking(2).foregroundStyle(.secondary)
-                    Text(durationText(max(0, record.deadline - tracker.elapsed)))
-                        .font(.system(size: 46, weight: .light, design: .rounded)).monospacedDigit()
-                    Text(record.plannedActivity).font(.headline)
-                    if tracker.breakPhase != .resting {
-                        Text("Tracking resumed · waiting for your return")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    CollectorBreakClock(time: durationText(max(0, record.deadline - tracker.elapsed)),
+                                        activity: record.plannedActivity, waiting: tracker.breakPhase != .resting)
                 } else {
                     SessionClockFace(time: durationText(floor(tracker.declaredWorkSeconds)))
                         .help("Time recorded while you declared work; other activity and breaks are excluded.")
@@ -192,27 +171,16 @@ struct ContentView: View {
                     }
                 }
                 ConditionChipLayout(spacing: 8) {
-                    Button { page = .tasks } label: {
-                        Label("Projects", systemImage: "doc.text")
-                            .font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                    }.buttonPressFeedback().buttonStyle(.plain).help("Projects and tasks")
-                    Button {
+                    CollectorTimerChip(title: "Projects", symbol: "doc.text", action: { page = .tasks })
+                        .help("Projects and tasks")
+                    CollectorTimerChip(title: "Calendar", symbol: "calendar", action: {
                         panels.close(); selectedCalendarDay = nil; page = .calendar
-                    } label: {
-                        Label("Calendar", systemImage: "calendar")
-                            .font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                    }.buttonPressFeedback().buttonStyle(.plain).help("Task calendar and To-Do List")
-                    Button {
+                    }).help("Task calendar and To-Do List")
+                    CollectorTimerChip(title: "Conditions", symbol: "plus", action: {
                         if tracker.canOpenWorkSetup() { editingConditions = true }
-                    } label: {
-                        Label("Conditions", systemImage: "plus")
-                            .font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                    }.buttonPressFeedback().buttonStyle(.plain)
-                        .help("Choose session conditions such as location, music, or work setting")
-                        .accessibilityLabel("Add Conditions")
+                    })
+                    .help("Choose session conditions such as location, music, or work setting")
+                    .accessibilityLabel("Add Conditions")
                     if tracker.isRecording && !tracker.completedBreaks.isEmpty {
                         Button { editingActivity = true } label: {
                             Label("Edit activity", systemImage: "square.and.pencil")
@@ -262,23 +230,14 @@ struct ContentView: View {
 
 
             HStack(spacing: 12) {
-                Button {
+                CollectorActionButton(title: tracker.isWorking ? "End work" : "Start work",
+                                      symbol: tracker.isWorking ? "stop.fill" : "play.fill") {
                     if tracker.isWorking { tracker.endWork() } else { tracker.requestStart() }
-                } label: {
-                    Label(tracker.isWorking ? "End work" : "Start work",
-                          systemImage: tracker.isWorking ? "stop.fill" : "play.fill")
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                }.buttonPressFeedback().buttonStyle(.borderedProminent).tint(teal).controlSize(.large)
+                }
                 if onBreak {
-                    Button { tracker.returnFromBreak() } label: {
-                        Label("I'm back", systemImage: "arrow.uturn.backward")
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                    }.buttonPressFeedback().buttonStyle(.borderedProminent).tint(teal).controlSize(.large)
+                    CollectorActionButton(title: "I'm back", symbol: "arrow.uturn.backward") { tracker.returnFromBreak() }
                 } else if tracker.isWorking {
-                    Button { tracker.chooseBreak() } label: {
-                        Label("Take a break", systemImage: "leaf")
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                    }.buttonPressFeedback().buttonStyle(.borderedProminent).tint(teal).controlSize(.large)
+                    CollectorActionButton(title: "Take a break", symbol: "leaf") { tracker.chooseBreak() }
                 }
             }
 
@@ -298,26 +257,6 @@ struct ContentView: View {
                 BreakControls(tracker: tracker, showsTakeBreak: false).tint(teal)
             }
 
-
-            if tracker.notificationPermission.needsAttention && !onBreak {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Turn on notifications", systemImage: "bell.badge")
-                        .font(.callout.weight(.medium))
-                    Text(tracker.notificationPermission.opensSettings
-                         ? "In System Settings → Notifications → FocusFix, allow notifications and choose Banners or Alerts."
-                         : "Get reminders for breaks and check-ins. You can still use FocusFix without notifications.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button(tracker.notificationPermission.opensSettings ? "Open notification settings" : "Enable notifications") {
-                        if tracker.notificationPermission.opensSettings { tracker.openNotificationSettings() }
-                        else { tracker.enableNotifications() }
-                    }.buttonPressFeedback().disabled(tracker.notificationPermissionBusy)
-                    if let notice = tracker.notificationNotice {
-                        Text(notice).font(.caption).foregroundStyle(.secondary)
-                    }
-                }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            }
 
             // Only actionable problems belong on the main recording screen.
             if tracker.hasError {
@@ -421,5 +360,78 @@ struct ContentView: View {
             tracker.refreshNotificationPermission()
             tracker.refreshInputPermission()
         }
+    }
+}
+
+
+struct CollectorHeader<Trailing: View>: View {
+    let profile: UserProfile?
+    let onProfile: () -> Void
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Button(action: onProfile) { ProfileAvatar(profile: profile, size: 30) }
+                .buttonPressFeedback().buttonStyle(.plain).foregroundStyle(.secondary)
+                .help("Your profile")
+                .accessibilityLabel(profile.map { "Profile for \($0.name), your profile" } ?? "Your profile")
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable().scaledToFit().frame(width: 36, height: 36)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("FocusFix").font(.system(size: 25, weight: .semibold, design: .rounded))
+                Text("FOCUS · REST · REPEAT").font(.system(size: 10, weight: .semibold))
+                    .tracking(2).foregroundStyle(.secondary)
+            }
+            Spacer()
+            trailing()
+        }
+    }
+}
+
+struct CollectorBreakClock: View {
+    let time: String
+    let activity: String
+    let waiting: Bool
+
+    var body: some View {
+        Image(systemName: "leaf").font(.system(size: 28, weight: .light))
+            .foregroundStyle(Color(red: 0.02, green: 0.60, blue: 0.54))
+        Text(waiting ? "TAKE YOUR TIME" : "TIME TO UNWIND")
+            .font(.caption2.weight(.medium)).tracking(2).foregroundStyle(.secondary)
+        Text(time).font(.system(size: 46, weight: .light, design: .rounded)).monospacedDigit()
+        Text(activity).font(.headline)
+        if waiting {
+            Text("Tracking resumed · waiting for your return").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct CollectorTimerChip: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Color.primary.opacity(0.06), in: Capsule())
+        }
+        .buttonPressFeedback().buttonStyle(.plain)
+    }
+}
+
+struct CollectorActionButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 36)
+        }
+        .buttonPressFeedback().buttonStyle(.borderedProminent)
+        .tint(Color(red: 0.02, green: 0.60, blue: 0.54)).controlSize(.large)
     }
 }
