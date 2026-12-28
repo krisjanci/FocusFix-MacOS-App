@@ -76,7 +76,8 @@ struct GroupChatComingSoon: View {
 struct PeoplePanel: View {
     @ObservedObject var social: SocialController
     let close: (() -> Void)?
-    @State private var profilePresented = false
+    @EnvironmentObject private var profileNavigation: ProfileNavigation
+    @Environment(\.openWindow) private var openWindow
     @State private var showingChat = false
     @State private var selectorExpanded = false
     @State private var route: Route = .overview
@@ -131,7 +132,6 @@ struct PeoplePanel: View {
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .controlBackgroundColor)).tint(.teal)
-        .sheet(isPresented: $profilePresented) { SharingView() }
         .onChange(of: social.userID) { _, _ in
             showingChat = false
             returnToOverview()
@@ -257,6 +257,10 @@ struct PeoplePanel: View {
 
     private var accessCard: some View {
         GroupAccessCard(state: social.accessState, notice: social.notice,
-            signIn: { profilePresented = true }, enable: { Task { await social.enable() } }, retry: { Task { await social.retry() } })
+            signIn: {
+                profileNavigation.open()
+                openWindow(id: "collector")
+                NSApp.activate()
+            }, enable: { Task { await social.enable() } }, retry: { Task { await social.retry() } })
     }
 }
