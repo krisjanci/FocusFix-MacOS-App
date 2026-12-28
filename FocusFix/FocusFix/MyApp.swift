@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Window("Test tracking — FocusFix", id: "tracking") {
             TrackingTestView(tracker: tracker).modifier(SavedAppearance())
         }.windowResizability(.contentSize)
-        Settings { PrivacyResearchSettings().modifier(SavedAppearance()) }
+        Settings { FocusFixSettings().modifier(SavedAppearance()) }
         MenuBarExtra {
             RecordingMenu(tracker: tracker, launch: launch)
         } label: {
@@ -75,11 +75,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 private struct RecordingMenu: View {
     @ObservedObject var tracker: ActivityTracker
     @ObservedObject var launch: LaunchCoordinator
+    @ObservedObject private var leetCode = LeetCodeStudy.shared
     @Environment(\.openWindow) private var openWindow
     // Expose session, break and survey controls while the main window is closed.
     var body: some View {
         Text(tracker.recordingStatus)
         ProgressMenuSummary(tracker: tracker)
+        if leetCode.hasPendingSurvey {
+            Button("Answer LeetCode survey…") { leetCode.showSurvey() }
+        }
         Button("Groups") { openWindow(id: "groups"); NSApp.activate(ignoringOtherApps: true) }
         if tracker.isRecording, tracker.sessionWorkPlan.targetMinutes != nil {
             Text(tracker.sessionWorkPlan.summary)
