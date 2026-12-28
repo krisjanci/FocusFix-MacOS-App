@@ -174,6 +174,9 @@ struct QuickTourDemoView: View {
     private var settingsPractice: some View {
         FocusFixSettingsLayout(section: $settings) { section in
             switch section {
+            case .profile:
+                ProfileAvatar(profile: UserProfile(name: tour.demoName), size: 44)
+                Text(tour.demoName)
             case .general:
                 Toggle("Launch at login", isOn: .constant(false))
             case .recording:
