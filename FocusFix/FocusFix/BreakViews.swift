@@ -28,6 +28,19 @@ struct BreakActivityPicker: View {
 
 struct BreakSetupView: View {
     @ObservedObject var tracker: ActivityTracker
+
+    var body: some View {
+        BreakSetupForm(asksForRatings: tracker.sessionSurveyOptions.beforeBreak) { minutes, activity, fatigue, productivity in
+            tracker.beginBreak(minutes: minutes, activity: activity, fatigue: fatigue, productivity: productivity)
+        }
+    }
+}
+
+struct BreakSetupForm: View {
+    let asksForRatings: Bool
+    var practice = false
+    var onCancel: (() -> Void)?
+    let onStart: (Double, String, Int?, Int?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var preset = 5
     @State private var customMinutes = "5"
@@ -48,7 +61,7 @@ struct BreakSetupView: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             Label("Make time for a break", systemImage: "leaf").font(.title2.weight(.semibold))
-            if tracker.sessionSurveyOptions.beforeBreak {
+            if asksForRatings {
                 Text("Before you step away, a quick check-in.").foregroundStyle(.secondary)
                 FatigueSlider(rating: $fatigue)
                 RatingSlider(title: SurveyEntry.productivityQuestion,
@@ -72,18 +85,19 @@ struct BreakSetupView: View {
             Text("Detailed tracking pauses during your break. Use “I'm back” or return to another app to finish early.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Cancel") { dismiss() }.buttonPressFeedback().keyboardShortcut(.cancelAction)
+                Button("Cancel") { if let onCancel { onCancel() } else { dismiss() } }.buttonPressFeedback().keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Start break") {
                     guard let minutes, valid else { return }
-                    tracker.beginBreak(minutes: minutes, activity: label, fatigue: fatigue, productivity: productivity)
+                    onStart(minutes, label, fatigue, productivity)
                 }.buttonPressFeedback().buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(!valid || (tracker.sessionSurveyOptions.beforeBreak && (fatigue == nil || productivity == nil)))
+                    .disabled(!valid || (asksForRatings && (fatigue == nil || productivity == nil)))
+                    .practiceTarget(practice ? .startBreak : nil)
             }
-            if tracker.sessionSurveyOptions.beforeBreak {
+            if asksForRatings {
                 Button("Skip ratings & start break") {
                     guard let minutes, valid else { return }
-                    tracker.beginBreak(minutes: minutes, activity: label, fatigue: nil, productivity: nil)
+                    onStart(minutes, label, nil, nil)
                 }.buttonPressFeedback().disabled(!valid).font(.callout)
             }
         }.padding(24)
