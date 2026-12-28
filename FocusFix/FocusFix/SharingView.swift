@@ -43,35 +43,50 @@ struct FocusFixSettingsLayout<Content: View>: View {
     @ViewBuilder var content: (SettingsSection) -> Content
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(SettingsSection.allCases, selection: $section) { item in
-                HStack(spacing: 8) {
-                    Image(systemName: item.symbol)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 17)
-                        .accessibilityHidden(true)
-                    Text(item.rawValue)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(section == .profile ? "Your profile" : section.rawValue)
+                    .font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                content(section)
+                if section == .profile {
+                    Divider()
+                    sectionButtons
                 }
-                .tag(item)
             }
-            .listStyle(.sidebar)
-            .frame(width: 156)
-            .accessibilityLabel("Profile and settings sections")
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(section == .profile ? "Your profile" : section.rawValue)
-                        .font(.title2.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    content(section)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(22)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .id(section)
+    }
+
+    private var sectionButtons: some View {
+        VStack(spacing: 8) {
+            ForEach(SettingsSection.allCases.filter { $0 != .profile }) { destination in
+                Button {
+                    section = destination
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: destination.symbol)
+                            .frame(width: 20)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(destination.rawValue)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 11)
+                    .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(18)
+                .buttonStyle(.plain)
+                .buttonPressFeedback()
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .id(section)
         }
     }
 }
@@ -92,15 +107,15 @@ struct FocusFixSettings: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Text("Profile & Settings").font(.headline).accessibilityAddTraits(.isHeader)
-                HStack {
-                    Button(action: close) { Label("Back", systemImage: "chevron.left") }
-                        .buttonPressFeedback()
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityLabel("Back to FocusFix")
-                    Spacer()
-                }
+            HStack {
+                Button {
+                    if section == .profile { close() }
+                    else { section = .profile }
+                } label: { Label("Back", systemImage: "chevron.left") }
+                .buttonPressFeedback()
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(section == .profile ? "Back to FocusFix" : "Back to profile")
+                Spacer()
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
