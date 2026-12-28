@@ -76,7 +76,6 @@ struct FocusFixSettingsLayout<Content: View>: View {
                 .padding(24)
             }
         }
-        .frame(minWidth: 650, minHeight: 450)
     }
 }
 
@@ -117,6 +116,7 @@ struct FocusFixSettings: View {
                 AdvancedSettingsView(tracker: tracker)
             }
         }
+        .frame(minWidth: 650, minHeight: 450)
         .sheet(isPresented: $recordingConsentPresented, onDismiss: { recordingEnabled = RecordingNotice().enabled }) {
             RecordingNoticeView(tracker: tracker).interactiveDismissDisabled()
         }
@@ -160,6 +160,13 @@ struct FocusFixSettings: View {
             Divider()
             Text("Prompt delivery").font(.headline)
             ForEach(PromptKind.allCases) { PromptDeliveryPicker(kind: $0) }
+            if tracker.notificationPermission.needsAttention {
+                Button(tracker.notificationPermission.opensSettings ? "Open notification settings" : "Enable notifications") {
+                    if tracker.notificationPermission.opensSettings { tracker.openNotificationSettings() }
+                    else { tracker.enableNotifications() }
+                }.buttonPressFeedback().disabled(tracker.notificationPermissionBusy)
+            }
+            if let notice = tracker.notificationNotice { Text(notice).font(.caption).foregroundStyle(.secondary) }
         }
     }
 }
