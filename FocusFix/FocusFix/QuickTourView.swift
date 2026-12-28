@@ -85,7 +85,7 @@ struct QuickTourView: View {
             ScrollViewReader { reader in
                 ScrollView {
                     QuickTourDemoView(tour: tour, reduceMotion: reduceMotion, nameFocus: $practiceNameFocused)
-                        .padding(24)
+                        .padding(tour.phase == .privacy || tour.phase == .sharing || tour.phase == .savedSession ? 12 : 24)
                         .frame(maxWidth: .infinity, minHeight: viewport.size.height)
                 }
                 .overlayPreferenceValue(PracticeAnchorKey.self) { anchors in
@@ -150,6 +150,10 @@ struct QuickTourView: View {
     private var navigation: some View {
         HStack(spacing: 12) {
             Text("Practice · nothing saved").font(.caption.weight(.medium))
+            if tour.phase == .start {
+                Button("Work target…") { tour.perform(.start, phase: .start, visit: tour.visit) }
+                    .buttonPressFeedback()
+            }
             Spacer(minLength: 4)
             Text(tour.position).font(.caption).monospacedDigit().accessibilityLabel("Step \(tour.index + 1) of \(QuickTourController.stepCount)")
             Button("Back") { tour.back() }.buttonPressFeedback().disabled(tour.isFirst)
