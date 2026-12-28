@@ -67,7 +67,7 @@ nonisolated struct ScheduledProjectTask: Identifiable {
 
 nonisolated enum TaskSchedule {
     static func entries(in projects: [WorkProject], on day: Date? = nil) -> [ScheduledProjectTask] {
-        let entries = projects.flatMap { project in
+        let entries = projects.filter { !$0.isArchived }.flatMap { project in
             project.tasks.filter { task in
                 task.completedAt == nil && (day == nil || task.deadline.map {
                     TaskDeadline.calendar.isDate($0.dayDate, inSameDayAs: day!)
@@ -119,6 +119,8 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
     var color: String
     var lastWorkedAt: Date?
     var builtIn: Bool?
+    var archivedAt: Date?
+    var isArchived: Bool { archivedAt != nil }
     var isRandomTasks: Bool { builtIn == true }
     static let randomTasksID = UUID(uuidString: "72746173-6B73-4000-8000-000000000001")!
     static var randomTasks: WorkProject {
@@ -142,6 +144,8 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
 @MainActor final class ProjectStore: ObservableObject {
     static let shared = ProjectStore()
     @Published private(set) var projects: [WorkProject] = []
+    var activeProjects: [WorkProject] { projects.filter { !$0.isArchived } }
+    var archivedProjects: [WorkProject] { projects.filter(\.isArchived) }
     @Published private(set) var notice: String?
     private let file: URL
     private var loaded = false
@@ -181,6 +185,17 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
                 values[index].builtIn = true; values[index].name = "Random Tasks"; migrated = true
             } else {
                 values.insert(.randomTasks, at: 0); migrated = true
+            }
+            if let index = values.firstIndex(where: \.isRandomTasks) {
+                if values[index].isArchived {
+                    values[index].archivedAt = nil
+                    migrated = true
+                }
+                if index != 0 {
+                    let pinned = values.remove(at: index)
+                    values.insert(pinned, at: 0)
+                    migrated = true
+                }
             }
             if migrated { try write(values) }
             projects = values; loaded = true; notice = nil
@@ -228,7 +243,7 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
         var values = projects
         let id: UUID
         if let projectID {
-            guard let index = values.firstIndex(where: { $0.id == projectID }) else {
+            guard let index = values.firstIndex(where: { $0.id == projectID && !$0.isArchived }) else {
                 throw SessionTags.TagError("This project no longer exists. Your draft has not been saved.")
             }
             values[index].tasks.append(contentsOf: tasks)
@@ -256,13 +271,20 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
         try save(projects.filter { $0.id != id })
     }
 
+    func setProjectArchived(_ id: UUID, archived: Bool) throws {
+        try edit(id) {
+            guard !$0.isRandomTasks else { throw SessionTags.TagError("Random Tasks cannot be archived.") }
+            $0.archivedAt = archived ? ($0.archivedAt ?? Date()) : nil
+        }
+    }
+
     // Actual work actions promote a project; merely opening/editing it never changes order.
     func recordWork(on id: UUID, at date: Date = Date()) throws {
         var values = projects
-        guard let index = values.firstIndex(where: { $0.id == id }) else { throw SessionTags.TagError("This project no longer exists.") }
+        guard let index = values.firstIndex(where: { $0.id == id && !$0.isArchived }) else { throw SessionTags.TagError("This project is unavailable.") }
         var project = values.remove(at: index)
         project.lastWorkedAt = date
-        values.insert(project, at: 0)
+        values.insert(project, at: project.isRandomTasks ? 0 : 1)
         try save(values)
     }
 
@@ -270,7 +292,9 @@ nonisolated struct WorkProject: Codable, Identifiable, Equatable {
     func moveProject(_ id: UUID, relativeTo target: UUID, after: Bool = false) throws {
         guard id != target else { return }
         var values = projects
-        guard let old = values.firstIndex(where: { $0.id == id }), values.contains(where: { $0.id == target }) else { return }
+        guard let old = values.firstIndex(where: { $0.id == id && !$0.isRandomTasks && !$0.isArchived }),
+              let destination = values.first(where: { $0.id == target && !$0.isArchived }),
+              !destination.isRandomTasks || after else { return }
         let project = values.remove(at: old)
         let index = values.firstIndex { $0.id == target }!
         values.insert(project, at: index + (after ? 1 : 0))
