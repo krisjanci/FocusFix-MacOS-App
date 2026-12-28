@@ -129,6 +129,7 @@ struct CollectorRootView: View {
             if launch.page == .app { ContentView(tracker: tracker) }
             else { WelcomeView(launch: launch, account: account) }
         }
+        .navigationTitle(showsProfile ? "Profile Settings" : "FocusFix")
         .disabled(hidesMainContent)
         .opacity(hidesMainContent ? 0 : 1)
         .allowsHitTesting(launchFinished && !hidesMainContent)
