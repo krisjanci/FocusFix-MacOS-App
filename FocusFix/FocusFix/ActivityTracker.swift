@@ -208,6 +208,10 @@ final class ActivityTracker: ObservableObject {
         breakNotifications.onAction = { [weak self] session, token, action in
             self?.notificationAction(session: session, token: token, action: action)
         }
+        breakNotifications.onLeetCodeAction = { skip in
+            if skip { LeetCodeStudy.shared.skipSurvey() }
+            else { LeetCodeStudy.shared.showSurvey() }
+        }
         breakNotifications.configure()
         refreshNotificationPermission()
     }
@@ -369,6 +373,10 @@ final class ActivityTracker: ObservableObject {
         defer { lastObservedTime = max(lastObservedTime, writer.contract.observedThrough) }
         try writer.selectAssignment(assignment, at: effectiveTime)
         workAssignment = assignment
+        if let interval = writer.contract.intervals.last {
+            LeetCodeStudy.shared.projectChanged(id: assignment.projectID, name: assignment.projectName,
+                segment: writer.contract.segmentID, workPeriodID: interval.logicalID, notifications: breakNotifications)
+        }
         if promoteProject, let project { try ProjectStore.shared.recordWork(on: project.id) }
     }
 
@@ -437,6 +445,7 @@ final class ActivityTracker: ObservableObject {
 
     func endWork() {
         guard isRecording, userContext == .work else { return }
+        LeetCodeStudy.shared.endWork()
         if recordingMode == .automatic { setContext(.unknown) }
         else { stop(reason: "end_work") }
     }
@@ -654,6 +663,7 @@ final class ActivityTracker: ObservableObject {
     // Finish local files and any open break/check-in, remove monitors, then offer eligible data to the upload queue.
     func stop(reason: String = "user_stop", observedEnd: Double? = nil) {
         guard isRecording else { return }
+        LeetCodeStudy.shared.endWork()
         if reason == "user_stop", recordingMode == .automatic {
             AutomaticRecordingPreferences.shared.setUserPaused(true, notify: false)
         }
@@ -844,6 +854,7 @@ final class ActivityTracker: ObservableObject {
             tags: sessionTags, tagColors: sessionTagColors, conditions: sessionConditions)
         try replacement.selectAssignment(workAssignment, at: time)
         writer = replacement; sessionFolder = replacement.folder
+        LeetCodeStudy.shared.addSegment(replacement.contract.segmentID)
         segmentWorkDays = [:]; pendingWorkSlices = []; segmentWorkIntervals = []
         captureAccountKey = activeAccountKey
         segmentWorkOwner = SocialController.shared.declaredWorkScope.map { DeclaredWorkOwner(ownerID: $0.owner, origin: $0.origin) }
