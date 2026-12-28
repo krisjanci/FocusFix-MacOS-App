@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @StateObject private var research = ResearchSharingController.shared
     @StateObject private var development = DevelopmentSharingController.shared
     @State private var launchFinished = false
+    @StateObject private var profileNavigation = ProfileNavigation()
     // Fill the menu bar with the tightly cropped brand mark, leaving 1 point per edge.
     private static let menuBarLogo: NSImage = {
         let image = NSImage(named: "MenuBarLogo")!.copy() as! NSImage
@@ -44,9 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Window("FocusFix", id: "collector") {
             CollectorRootView(tracker: tracker, launch: launch, account: account, launchFinished: $launchFinished)
                 .modifier(SavedAppearance())
+                .environmentObject(profileNavigation)
                 .onAppear { research.checkDue(); development.checkDue(); SocialController.shared.start(); tracker.reconcileProgress() }
         }.windowResizability(.contentSize)
-        .commands { FocusFixCommands() }
+        .commands { FocusFixCommands(profileNavigation: profileNavigation) }
         Window("About, privacy & support — FocusFix", id: "about") {
             AboutView().modifier(SavedAppearance())
         }.defaultSize(width: 560, height: 650)
@@ -54,12 +56,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SessionLibraryView(tracker: tracker).modifier(SavedAppearance())
         }.defaultSize(width: 760, height: 520)
         Window("Groups — FocusFix", id: "groups") {
-            GroupsView().modifier(SavedAppearance())
+            GroupsView().modifier(SavedAppearance()).environmentObject(profileNavigation)
         }.defaultSize(width: 400, height: 540)
         Window("Test tracking — FocusFix", id: "tracking") {
             TrackingTestView(tracker: tracker).modifier(SavedAppearance())
         }.windowResizability(.contentSize)
-        Settings { FocusFixSettings().modifier(SavedAppearance()) }
         MenuBarExtra {
             RecordingMenu(tracker: tracker, launch: launch)
         } label: {
@@ -157,10 +158,18 @@ private struct RecordingMenu: View {
 }
 
 private struct FocusFixCommands: Commands {
+    let profileNavigation: ProfileNavigation
     @Environment(\.openWindow) private var openWindow
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About FocusFix") { openWindow(id: "about") }
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") {
+                profileNavigation.open(.general)
+                openWindow(id: "collector")
+                NSApp.activate()
+            }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .help) {
             QuickTourButton()
