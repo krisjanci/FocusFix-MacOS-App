@@ -12,7 +12,7 @@ struct ContentView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance") private var appearance = "system"
-    @State private var sharingPresented = false
+    @EnvironmentObject private var profileNavigation: ProfileNavigation
     private enum MainPage { case timer, tasks, calendar }
     @State private var page: MainPage = .timer
     @State private var selectedCalendarDay: Date?
@@ -61,7 +61,7 @@ struct ContentView: View {
         .environmentObject(taskDetails)
         .background(TaskPopupWindowHost(presentation: taskDetails, store: projects, tracker: tracker, onStart: returnToTimer))
         .modifier(BadgeCelebrationHost(badges: badges, showsCelebration: panels.sheet == nil &&
-            !sharingPresented && !editingConditions && !editingActivity &&
+            !profileNavigation.isPresented && !editingConditions && !editingActivity &&
             !tracker.recordingNoticePresented && !tracker.breakSetupPresented &&
             !tracker.sessionCheckInPresented && !tracker.timedCheckInPresented))
         .onChange(of: badges.collectionRequest) { _, _ in showBadgeCollection() }
@@ -74,6 +74,12 @@ struct ContentView: View {
             sidePanel(panel, close: { panels.close() }).frame(width: 380, height: collectorHeight)
                 .modifier(BadgeCelebrationHost(badges: badges))
         }
+        .onChange(of: profileNavigation.isPresented) { _, shown in
+            if shown {
+                guard taskDetails.close() else { profileNavigation.close(); return }
+                panels.close()
+            }
+        }
         .onChange(of: tour.isPresented) { _, shown in
             if shown { panels.close(); page = .timer }
         }
@@ -85,6 +91,7 @@ struct ContentView: View {
     }
 
     private func showBadgeCollection() {
+        guard !profileNavigation.isPresented else { return }
         if showingCalendar { page = .timer; panels.close() }
         if panels.expanded != .analytics && panels.sheet != .analytics {
             togglePanel(.analytics)
@@ -143,7 +150,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 20) {
             CollectorHeader(profile: account.session == nil ? profile.profile : account.profile,
-                            onProfile: { sharingPresented = true }) {
+                            onProfile: { profileNavigation.open() }) {
                 WorkStreakBadge(tracker: tracker)
             }
             VStack(spacing: 20) {
@@ -326,7 +333,7 @@ struct ContentView: View {
                 }
             }
         }
-        .padding(30).frame(width: 490)
+        .padding(30).frame(width: PeopleWindowLayout.compactWidth)
         .background {
             ZStack {
                 Color(nsColor: .windowBackgroundColor)
@@ -335,8 +342,6 @@ struct ContentView: View {
         }
         .onChange(of: projects.projects) { _, values in tracker.reconcileWorkAssignment(projects: values) }
         .onPreferenceChange(BrowsedProjectTintKey.self) { browsedProjectTint = $0 }
-        .onChange(of: tour.isPresented) { _, shown in if shown { sharingPresented = false } }
-        .sheet(isPresented: $sharingPresented) { SharingView() }
         .sheet(isPresented: $editingActivity) { BreakActivityEditor(tracker: tracker) }
         .sheet(isPresented: $editingConditions) {
             SessionConditionEditor(conditions: tracker.timerConditions,
