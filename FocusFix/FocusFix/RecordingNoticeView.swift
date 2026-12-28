@@ -29,7 +29,7 @@ struct RecordingNoticeView: View {
         VStack(alignment: .leading, spacing: 20) {
             Label("Your activity, your choice", systemImage: "hand.raised").font(.title2.weight(.semibold))
             ScrollView { PrivacyNoticeDetails() }
-            Text("After closing this notice, Start work begins manual capture. Automatic recording needs a separate explicit choice in Privacy & Data Sharing.")
+            Text("After closing this notice, Start work begins manual capture. Automatic recording needs a separate explicit choice in Settings → Recording.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("Not now") { tracker.declineRecordingNotice(); dismiss() }.buttonPressFeedback().keyboardShortcut(.cancelAction)
