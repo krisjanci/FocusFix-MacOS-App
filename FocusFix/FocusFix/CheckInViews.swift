@@ -44,6 +44,21 @@ struct FatigueSlider: View {
 
 struct SessionCheckInView: View {
     @ObservedObject var tracker: ActivityTracker
+
+    var body: some View {
+        WorkTargetForm(working: tracker.isWorking,
+                       asksForFatigue: !tracker.isWorking && tracker.sessionSurveyOptions.beforeSession,
+                       targetMinutes: tracker.timerTargetMinutes) {
+            try tracker.completeSessionCheckIn($0)
+        }
+    }
+}
+
+struct WorkTargetForm: View {
+    let working: Bool
+    var practicePhase: QuickTourPhase?
+    var onPracticeAction: ((QuickTourAction) -> Void)?
+    let onStart: (SessionStartSelection) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var draft: SessionStartDraft
     @State private var notice: String?
@@ -52,11 +67,13 @@ struct SessionCheckInView: View {
     @FocusState private var minutesFocused: Bool
     private let teal = Color(red: 0.02, green: 0.60, blue: 0.54)
 
-    init(tracker: ActivityTracker) {
-        self.tracker = tracker
-        _draft = State(initialValue: SessionStartDraft.workTarget(
-            asksForFatigue: !tracker.isWorking && tracker.sessionSurveyOptions.beforeSession,
-            targetMinutes: tracker.timerTargetMinutes))
+    init(working: Bool, asksForFatigue: Bool, targetMinutes: Int?, practicePhase: QuickTourPhase? = nil,
+         onPracticeAction: ((QuickTourAction) -> Void)? = nil, onStart: @escaping (SessionStartSelection) throws -> Void) {
+        self.working = working
+        self.practicePhase = practicePhase
+        self.onPracticeAction = onPracticeAction
+        self.onStart = onStart
+        _draft = State(initialValue: SessionStartDraft.workTarget(asksForFatigue: asksForFatigue, targetMinutes: targetMinutes))
     }
 
     var body: some View {
@@ -76,6 +93,7 @@ struct SessionCheckInView: View {
                                     draft.durationChoice = choice
                                 }
                                 minutesFocused = choice == 0
+                                if choice != 0 { onPracticeAction?(.minutes(choice)) }
                             } label: {
                                 Text(choice == 0 ? "Custom" : "\(choice) min")
                                     .font(.callout.weight(.semibold))
@@ -94,6 +112,7 @@ struct SessionCheckInView: View {
                         }
                     }.padding(4).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                         .accessibilityElement(children: .contain).accessibilityLabel("Target duration")
+                        .practiceTarget(practicePhase == .duration || practicePhase == .plan ? practicePhase : nil)
                     if draft.durationChoice == 0 {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("How many minutes would you like to work?").font(.callout.weight(.medium))
@@ -117,27 +136,33 @@ struct SessionCheckInView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }.padding(18).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 18))
             }
-            if !draft.planning { Button("Add work target") { draft.addPlan() }.buttonPressFeedback() }
-            if tracker.isWorking, draft.planning {
+            if !draft.planning {
+                Button("Add work target") { draft.addPlan(); onPracticeAction?(.plan) }
+                    .buttonPressFeedback().practiceTarget(practicePhase == .plan ? .plan : nil)
+            }
+            if working, draft.planning {
                 Button("Remove target") { draft.removePlan() }.buttonPressFeedback()
             }
             if let notice { Text(notice).font(.callout).foregroundStyle(.red) }
             HStack {
                 Button("Cancel") { dismiss() }.buttonPressFeedback().keyboardShortcut(.cancelAction)
+                    .disabled(practicePhase != nil)
                 Spacer()
                 if draft.asksForFatigue {
                     Button("Skip & start work") { start(skippingFatigue: true) }.buttonPressFeedback()
                         .disabled(!draft.validPlan)
                 }
-                Button(tracker.isWorking ? "Done" : "Start work") { start() }.buttonPressFeedback()
-                    .buttonStyle(.borderedProminent).disabled(draft.selection() == nil)
+                Button(working ? "Done" : "Start work") { start() }.buttonPressFeedback()
+                    .buttonStyle(.borderedProminent)
+                    .disabled(draft.selection() == nil || (practicePhase != nil && practicePhase != .confirmStart))
+                    .practiceTarget(practicePhase == .confirmStart ? .confirmStart : nil)
             }
         }.padding(28).frame(width: 440).tint(teal)
     }
 
     private func start(skippingFatigue: Bool = false) {
         guard let selection = draft.selection(skippingFatigue: skippingFatigue) else { return }
-        do { try tracker.completeSessionCheckIn(selection) }
+        do { try onStart(selection) }
         catch { notice = error.localizedDescription }
     }
 }
