@@ -80,6 +80,7 @@ run_test ExportContextTests "$source_dir/RecordingData.swift" "$source_dir/Break
 run_test BreakPolicyTests "$source_dir/RecordingData.swift" "$source_dir/BreakPolicy.swift" "$source_dir/SurveyData.swift" "$source_dir/TimedCheckIn.swift"
 run_test SurveyDataTests "$source_dir/RecordingData.swift" "$source_dir/BreakPolicy.swift" "$source_dir/SurveyData.swift" "$source_dir/TimedCheckIn.swift"
 run_test TimedCheckInTests "$source_dir/RecordingData.swift" "$source_dir/BreakPolicy.swift" "$source_dir/SurveyData.swift" "$source_dir/TimedCheckIn.swift"
+run_test StartReminderTests "$source_dir/StartReminderPolicy.swift"
 run_test NotificationAccessTests "$source_dir/NotificationAccess.swift"
 run_test RecordingNoticeTests "$source_dir/RecordingNotice.swift"
 run_test InputMonitorTests "$source_dir/InputMonitor.swift"
