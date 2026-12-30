@@ -151,11 +151,14 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
         content.title = "Ready to start work?"
         content.categoryIdentifier = Self.startCategory
         content.userInfo = ["focusfix_start": token]
-        center.add(UNNotificationRequest(identifier: Self.startID, content: content, trigger: nil)) { [weak self] error in
-            Task { @MainActor in
-                guard let self else { return }
-                if error != nil { self.onStartReminder?(token, "dismiss") }
-                if self.startToken == token, self.allowStartReminder?(token) != true { self.clearStartReminder() }
+        let request = UNNotificationRequest(identifier: Self.startID, content: content, trigger: nil)
+        Task { @MainActor [weak self] in
+            guard let self, self.startToken == token, self.allowStartReminder?(token) == true else { return }
+            do { try await self.center.add(request) }
+            catch { self.onStartReminder?(token, "dismiss") }
+            // An opt-out can race the system accepting this request. Preserve any newer prompt.
+            if self.startToken == nil || (self.startToken == token && self.allowStartReminder?(token) != true) {
+                self.clearStartReminder()
             }
         }
     }
