@@ -111,6 +111,8 @@ struct CollectorRootView: View {
     @ObservedObject var launch: LaunchCoordinator
     @ObservedObject var account: AccountController
     @Binding var launchFinished: Bool
+    @AppStorage("focusfix.start.offered") private var offered = false
+    @State private var inviting = false
     @ObservedObject private var tour = QuickTourController.shared
     @EnvironmentObject private var profileNavigation: ProfileNavigation
 
@@ -124,7 +126,8 @@ struct CollectorRootView: View {
     var body: some View {
         let showsTour = tour.isPresented && canShowTour
         let showsProfile = launchFinished && profileNavigation.isPresented && canShowTour && !showsTour
-        let hidesMainContent = showsTour || showsProfile
+        let showsInvite = inviting && !showsProfile && !showsTour && canShowTour && launch.page == .app
+        let hidesMainContent = showsTour || showsProfile || showsInvite
         Group {
             if launch.page == .app { ContentView(tracker: tracker) }
             else { WelcomeView(launch: launch, account: account) }
@@ -134,6 +137,15 @@ struct CollectorRootView: View {
         .opacity(hidesMainContent ? 0 : 1)
         .allowsHitTesting(launchFinished && !hidesMainContent)
         .accessibilityHidden(!launchFinished || hidesMainContent)
+        .overlay {
+            if showsInvite {
+                StartReminderInvitation {
+                    offered = true
+                    inviting = false
+                    StartReminders.shared.ready = true
+                }
+            }
+        }
         .overlay(alignment: .topLeading) {
             if showsProfile {
                 FocusFixSettings(section: $profileNavigation.section, close: profileNavigation.close)
@@ -169,6 +181,10 @@ struct CollectorRootView: View {
                     account.didPresentFirstAccountTour()
                 } else if RecordingNotice().needsFirstLaunchChoice {
                     tracker.recordingNoticePresented = true
+                } else if !offered {
+                    inviting = true
+                } else {
+                    StartReminders.shared.ready = true
                 }
             }
         }

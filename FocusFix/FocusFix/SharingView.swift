@@ -97,7 +97,6 @@ struct FocusFixSettings: View {
     @Environment(\.openWindow) private var openWindow
     @ObservedObject private var tracker = ActivityTracker.shared
     @ObservedObject private var automatic = AutomaticRecordingPreferences.shared
-    @StateObject private var login = LoginLaunch()
     @AppStorage("focusfix.screenUseReminders") private var screenUseReminders = false
     @AppStorage(LeetCodeStudy.preferenceKey) private var leetCodeEnabled = false
     @ObservedObject private var leetCode = LeetCodeStudy.shared
@@ -129,10 +128,9 @@ struct FocusFixSettings: View {
         .sheet(isPresented: $automaticConsentPresented) {
             AutomaticRecordingNoticeView(onEnable: { automatic.enable() })
         }
-        .onAppear { recordingEnabled = RecordingNotice().enabled; login.refresh() }
+        .onAppear { recordingEnabled = RecordingNotice().enabled }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             recordingEnabled = RecordingNotice().enabled
-            login.refresh()
         }
     }
 
@@ -143,12 +141,12 @@ struct FocusFixSettings: View {
             Divider()
             AccountControls()
         case .general:
-            Toggle("Launch at login", isOn: Binding(get: { login.requested }, set: { login.setEnabled($0) }))
-            Text(login.explanation).font(.caption).foregroundStyle(.secondary)
-            if let error = login.error { Text(error).font(.caption).foregroundStyle(.red) }
+            StartReminderSettings(setup: false)
+            Button("Manage recording and automatic recording") { section = .recording }
         case .recording:
             recordingSettings
         case .reminders:
+            Button("Balanced start reminders in General") { section = .general }
             reminderSettings
         case .privacy:
             ProfilePhotoPrivacySettings()
