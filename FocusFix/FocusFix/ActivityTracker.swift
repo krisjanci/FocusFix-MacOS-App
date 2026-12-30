@@ -221,8 +221,14 @@ final class ActivityTracker: ObservableObject {
         Task { await notificationAccess.refresh() }
     }
     // Ask macOS for notification permission after the user chooses to enable it.
+    private(set) var requestingNotifications = false
     func enableNotifications() {
-        Task { await notificationAccess.enable() }
+        guard !requestingNotifications else { return }
+        requestingNotifications = true
+        Task {
+            defer { requestingNotifications = false }
+            await notificationAccess.enable()
+        }
     }
     // Open the system notification settings so the user can change banner permissions.
     func openNotificationSettings() {

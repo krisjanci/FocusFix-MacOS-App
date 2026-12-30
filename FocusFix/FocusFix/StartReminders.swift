@@ -98,18 +98,21 @@ import UserNotifications
         let elapsed = origin.duration(to: .now).components
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
-        let busy = tracker.breakPhase != .work || tracker.breakPromptPending || tracker.breakSetupPresented ||
-            tracker.recordingNoticePresented || tracker.sessionCheckInPresented || tracker.timedCheckInPresented ||
-            tracker.timedCheckInPending || tracker.notificationPermissionBusy || LeetCodeStudy.shared.hasPendingSurvey
-        let blocked = !ready || !LaunchCoordinator.shared.canRecord || settingsOpen || previewing ||
-            QuickTourController.shared.isPresented || !RecordingNotice().enabled ||
-            AutomaticRecordingPreferences.shared.userPaused || busy || NSApp.modalWindow != nil ||
-            NSApp.windows.contains { $0.isVisible && ($0.isSheet || $0.attachedSheet != nil) } ||
-            (NSApp.isActive && BadgeController.shared.celebration != nil)
+        let restrictions = Policy.Restrictions(
+            setup: !ready || !LaunchCoordinator.shared.canRecord || settingsOpen || previewing ||
+                QuickTourController.shared.isPresented,
+            recordingOff: !RecordingNotice().enabled,
+            paused: AutomaticRecordingPreferences.shared.userPaused,
+            onBreak: tracker.breakPhase != .work || tracker.breakPromptPending || tracker.breakSetupPresented,
+            checkIn: tracker.sessionCheckInPresented || tracker.timedCheckInPresented ||
+                tracker.timedCheckInPending || LeetCodeStudy.shared.hasPendingSurvey,
+            dialog: tracker.recordingNoticePresented || tracker.requestingNotifications || NSApp.modalWindow != nil ||
+                NSApp.windows.contains { $0.isVisible && ($0.isSheet || $0.attachedSheet != nil) } ||
+                (NSApp.isActive && BadgeController.shared.celebration != nil))
         return Policy.Sample(date: Date(), calendar: calendar,
             time: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18,
             idle: SystemIdleTime.seconds(), enabled: enabled && !quitting, working: tracker.isWorking,
-            asleep: asleep, blocked: blocked, banners: tracker.notificationPermission == .enabled)
+            asleep: asleep, restrictions: restrictions, banners: tracker.notificationPermission == .enabled)
     }
 
     func update(asleep: Bool, quitting: Bool) {
@@ -119,14 +122,14 @@ import UserNotifications
         guard enabled, notifications != nil else { return }
         var state = snapshot()
         let old = policy
-        if policy.current != nil && presenting { state.blocked = true }
+        if policy.current != nil && presenting { state.restrictions.presenting = true }
         let prompt = policy.sample(state)
         if old.current != nil && policy.current != old.current { clear() }
         if let prompt {
             if presenting {
                 // A suppressed welcome hasn't been seen. Start a fresh wait after presentation.
                 policy = old
-                state.blocked = true
+                state.restrictions.presenting = true
                 _ = policy.sample(state)
             } else if prompt.kind == .welcome {
                 presenter.show(preview: false, banners: state.banners) { [weak self] action in
@@ -143,7 +146,7 @@ import UserNotifications
     private func respond(_ action: Policy.Action, id: String) {
         guard policy.current?.id == id else { return }
         var state = snapshot()
-        if presenting { state.blocked = true }
+        if presenting { state.restrictions.presenting = true }
         let accepted = policy.respond(action, id: id, at: state)
         clear()
         guard accepted else { return }
@@ -162,7 +165,9 @@ import UserNotifications
 
 extension ActivityTracker {
     func startFromMenu(showWindow: () -> Void) {
-        LaunchCoordinator.shared.requestStart(start: { requestStart() }, showWindow: showWindow)
-        if !isWorking { showWindow() }
+        LaunchCoordinator.shared.requestStart(start: {
+            requestStart()
+            if !isWorking { showWindow() }
+        }, showWindow: showWindow)
     }
 }

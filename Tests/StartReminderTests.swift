@@ -76,10 +76,10 @@ import Foundation
         _ = tick(1799)
         quiet(30)
         let action = back()
-        s.blocked = true
+        s.restrictions.paused = true
         precondition(!p.respond(.start, id: action, at: s))
         quiet(30)
-        s.blocked = false
+        s.restrictions.paused = false
         s.banners = false
         _ = welcome()
         _ = tick(1800, idle: 1800)
@@ -96,6 +96,50 @@ import Foundation
         _ = tick(60)
         quiet(23)
         precondition(tick(idle: 0) == nil && tick()?.kind == .welcome)
+        for reason in [Policy.Restrictions(setup: true), .init(recordingOff: true), .init(paused: true),
+                       .init(onBreak: true), .init(checkIn: true), .init(dialog: true), .init(presenting: true)] {
+            let id = welcome()
+            s.restrictions = reason
+            precondition(!p.valid(id, at: s) && !p.respond(.start, id: id, at: s))
+            p = Policy()
+            quiet(40)
+            s.restrictions = .init()
+            quiet(24)
+            precondition(tick()?.kind == .welcome)
+        }
+        let expired = welcome()
+        s.date = noon.addingTimeInterval(86400)
+        precondition(!p.respond(.start, id: expired, at: s))
+        for idle in 0...40 { precondition(tick(5, idle: Double(idle * 5 + 2)) == nil) }
+        quiet(23)
+        precondition(tick()?.kind == .welcome)
+        let beforePause = welcome()
+        precondition(p.respond(.later, id: beforePause, at: s))
+        s.restrictions.paused = true
+        _ = tick()
+        s.restrictions.paused = false
+        precondition(tick(895) == nil)
+        let beforeWork = welcome()
+        precondition(p.respond(.later, id: beforeWork, at: s))
+        s.working = true
+        _ = tick()
+        s.working = false
+        precondition(tick(895) == nil)
+        let missed = welcome()
+        precondition(p.respond(.later, id: missed, at: s))
+        precondition(tick(901, idle: 31) == nil && tick() == nil)
+        let stale = welcome()
+        s.asleep = true
+        precondition(!p.respond(.start, id: stale, at: s))
+        s.asleep = false
+        let live = welcome()
+        precondition(p.respond(.start, id: live, at: s) && !p.respond(.start, id: live, at: s))
+        // A timezone change within the same civil day must not replay the welcome.
+        s.calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        quiet(30)
+        s.date = s.date.addingTimeInterval(-3600)
+        quiet(30)
+        precondition(p.days.count == 1)
         print("Balanced start reminder policy passed")
     }
 }

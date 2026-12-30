@@ -10,6 +10,16 @@ nonisolated struct StartReminderPolicy {
         var silent = false
         var count = 0
     }
+    struct Restrictions {
+        var setup = false
+        var recordingOff = false
+        var paused = false
+        var onBreak = false
+        var checkIn = false
+        var dialog = false
+        var presenting = false
+        var blocked: Bool { setup || recordingOff || paused || onBreak || checkIn || dialog || presenting }
+    }
     struct Sample {
         var date: Date
         var calendar: Calendar
@@ -18,7 +28,7 @@ nonisolated struct StartReminderPolicy {
         var enabled = true
         var working = false
         var asleep = false
-        var blocked = false
+        var restrictions = Restrictions()
         var banners = true
 
         var day: Int {
@@ -26,7 +36,7 @@ nonisolated struct StartReminderPolicy {
             return (parts.year ?? 0) * 10000 + (parts.month ?? 0) * 100 + (parts.day ?? 0)
         }
         var active: Bool { idle.isFinite && idle >= 0 && idle < idleLimit }
-        var eligible: Bool { enabled && !working && !asleep && !blocked && active }
+        var eligible: Bool { enabled && !working && !asleep && !restrictions.blocked && active }
     }
     enum Kind { case welcome, returned, followUp, snooze }
     enum Action: String { case start, tasks, later, silence, dismiss, open }
@@ -112,7 +122,7 @@ nonisolated struct StartReminderPolicy {
             returned = true
             freshAfter = s.time
         }
-        guard !s.working, !s.blocked else { resetEncounter(); return nil }
+        guard !s.working, !s.restrictions.blocked else { resetEncounter(); return nil }
         if !s.banners {
             due = nil
             if current?.kind != .welcome { current = nil }
@@ -127,12 +137,12 @@ nonisolated struct StartReminderPolicy {
         guard !s.asleep, s.active else { current = nil; return nil }
         guard current == nil, due == nil, !days[0].deferred,
               days[0].count < Self.limit, !days[0].satisfied || returned else { return nil }
-        if freshAfter == nil || dt < 0 || dt > 10 {
+        guard let freshAfter, dt >= 0, dt <= 10 else {
             freshAfter = s.time
             credit = 0
             return nil
         }
-        guard s.time - s.idle >= freshAfter! else { return nil }
+        guard s.time - s.idle >= freshAfter else { return nil }
         credit += dt
         guard credit >= Self.wait, s.idle >= 1 else { return nil }
         if days[0].satisfied && !s.banners { returned = false; return nil }
