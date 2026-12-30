@@ -10,7 +10,21 @@ FocusFix is a personal macOS app for recording computer activity, marking work t
 4. Open **Sessions** to review, export, or delete local recordings. Days with multiple recordings appear as expandable folders. Exports combine selected recordings into a few narrow CSV tables per day, with shared session lookups.
 5. Open **Quick tour** for a nine-step practice flow. The tour uses demo data and changes no settings or recordings.
 
-Automatic recording is optional in **Settings → Privacy & Data Sharing** and has its own acknowledgement. It may include non-work computer use, begins with an **Unknown** label, and continues while the menu-bar app runs. **Pause recording** or **Quit** stops capture. Closing a window alone may leave it running. The visible status shows whether recording is active. Five minutes of continuous idle time, sleep/lock, or loss of Input Monitoring permission also stop capture.
+Automatic recording is optional in **Settings → Recording** and has its own acknowledgement. It may include non-work computer use, begins with an **Unknown** label, and continues while the menu-bar app runs. **Pause recording** or **Quit** stops capture. Closing a window alone may leave it running. The visible status shows whether recording is active. Five minutes of continuous idle time, sleep/lock, or loss of Input Monitoring permission also stop capture.
+
+### Balanced start reminders
+
+Choose **Settings → General → Balanced start reminders** or use the one-time “Remember to start work” invitation after setup. **Preview welcome** shows the layout without starting work, asking for permission or using the daily welcome. Skip leaves untouched controls as they were. Changes to toggles take effect immediately.
+
+- FocusFix must be running. Enable **Launch at login** separately to start it in the menu bar after setup. A manual launch still opens the collector. Closing the window keeps the app running. Quit ends reminders and drops outstanding snoozes.
+- Recording must be allowed and unpaused. Automatic recording is optional and requires separate consent. Unknown activity can qualify for a reminder. Only starting work marks work. Choosing a task opens Projects and waits for confirmation.
+- After about two minutes of active use and a short pause in input, the welcome covers the display under the pointer. Escape or close dismisses it. Starting work independently also satisfies the daily welcome. Enabling from the invitation waits for a return after 30 minutes away or a new day.
+- Later returns after at least 30 minutes away can produce a notification after two minutes of activity. An unanswered return may get one follow-up 15 minutes later. At most three unsolicited prompts appear per local day including the welcome. An explicit 15-minute snooze can go beyond that cap. Missed prompts expire. Without banners the daily welcome still works and later reminders stay off.
+- Choose **I’m not working today** or **Silence start reminders for today** in the menu bar to stop reminders through midnight. These choices leave recording and work labels unchanged. Turning Balanced off clears its own notifications.
+- Before sharing your screen, use the silence command. FocusFix checks macOS presentation options and display mirroring, but it cannot reliably identify all screen sharing, custom full-screen windows or presentations. It requests no screen capture or Accessibility access. System notification settings and Focus can also affect delivery.
+
+Timing uses the existing system idle counter. Only preferences and up to seven recent local dates with daily counts and decisions persist. No activity timeline, reminder analytics or reminder data uploads are added.
+
 
 FocusFix records timing and counts for generic keyboard activity, delete-key use, clicks, scrolling, app switches, and one-second mouse movement summaries. It does not save typed words, individual letter keys, app names, window titles, URLs, screenshots, or exact cursor paths. Detailed timing can still be sensitive. See the [privacy page](https://krisjanci.github.io/FocusFix-Website/privacy.html).
 

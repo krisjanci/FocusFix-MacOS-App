@@ -30,3 +30,15 @@ Research stays disabled until reviewed approval/configuration and the separate s
 qualification exist. Study prompts need their independent configuration/opt-in.
 No clustering stability, fatigue accuracy or intervention benefit is established by
 this checklist. Record results and failures against the exact build before release.
+
+## Balanced start reminders — signed-device checklist
+
+These checks remain unperformed. Use a disposable test identity and user-approved OS changes on a test Mac.
+
+- [ ] Fresh guest, new account and upgrade. Verify the invitation follows any tour and recording notice, appears only once after Skip or Done, and preserves existing choices. Exercise the separate automatic-recording acknowledgement. Opening Settings or Preview must never request permission.
+- [ ] Test login registration off, pending approval, enabled and removed. On actual login after setup, check for a quiet menu-bar launch. On manual open, check the normal intro. Quit during snooze and verify no reminder or immediate relaunch. Relaunch the same day and verify no repeated welcome.
+- [ ] Compare an idle Mac, wake without input, active input and the first natural pause. Test lock with displays awake, lid sleep, display sleep and overlapping unlock events. Verify no prompt over the lock screen. Test 29 vs 30 minutes away, a two-minute return, midnight and changes to clock and timezone.
+- [ ] Start work from both surfaces with and without Input Monitoring, and with automatic Unknown activity. Confirm one session and no retroactive work. Open Projects, cancel, then confirm a task. Check manual start, break, pause, consent revoked, pending survey and competing sheets.
+- [ ] Exercise notification denial, quiet delivery, Focus and authorization. Check Start work, body click, dismiss, snooze, silence, ignore, stale actions and disabling while pending. Verify one follow-up, the three-prompt cap, no queued catch-up and unaffected badge, break, check-in and study actions.
+- [ ] Test one and multiple displays, pointer selection, a small scaled display, display unplug, another Space, switching apps and prior keyboard focus. Try a full-screen player, mirrored projector, slide presentation and third-party window sharing. Record missed detection and verify the menu silence command. Check that no screen capture or Accessibility permission is requested.
+- [ ] Light and dark appearance, Reduce Motion, Reduce Transparency, VoiceOver reading order, Tab, Escape, close, Command-Tab and Quit. Confirm typing across presentation cannot accidentally start work. Preview every action and verify no session, daily count or preference changes.

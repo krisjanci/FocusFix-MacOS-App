@@ -22,6 +22,9 @@ All Swift paths below are inside `FocusFix/FocusFix/`.
 
 | Search | Files | What I can find there |
 | --- | --- | --- |
+| FF: BALANCED START REMINDERS | `StartReminderPolicy.swift`, `StartReminders.swift` | Civil dates, monotonic activity credit, return/snooze rules, token checks and suppression. ActivityTracker forwards lifecycle changes and work starts. |
+| Remember to start work | `StartReminderSettings.swift`, `WelcomeView.swift`, `SharingView.swift`, `LoginLaunch.swift`, `MyApp.swift` | First-use/upgrade invitation, General settings, login event, menu silence and quiet login launch |
+| Start welcome | `StartWelcome.swift`, `ContentView.swift`, `BreakNotifications.swift` | One-display panel and preview, Projects navigation, shared notification routes and isolated cancellation |
 | Automatic lifecycle | `RecordingLifecycle.swift`, `SystemIdleTime.swift`, `ActivityTracker.swift` | Consent/permission/pause/idle/sleep/quit decisions, daily segments and checkpoint-only recovery |
 | `FF: TRACKING` | `ActivityTracker.swift`, `InputMonitor.swift` | Passive Input Monitoring tap, start/stop, input events, session clock and coordination with breaks/surveys |
 | `FF: RECORDING CONTRACT` | `RecordingContract.swift`, `RECORDING-CONTRACT.md` | Schema 11, independent mode/capture/context/phase, validated atomic label snapshot and local-only research boundary |
@@ -66,3 +69,8 @@ Historical Cloudflare removal notes are in the local `CS 600/FocusFix-App-Archiv
 Current verification/release boundaries: [REDESIGN-READINESS.md](REDESIGN-READINESS.md)
 and [MANUAL-QUALIFICATION.md](MANUAL-QUALIFICATION.md). Older deployment entries are
 historical; the redesign has not deployed or enabled new scoring/research contracts.
+
+
+### Balanced reminder verification
+
+Run `bash scripts/test.sh` from the app repo. The focused suites are StartReminderTests, AutomaticRecordingPreferencesTests and BadgeControllerTests. For offscreen SwiftUI previews with the bundled icon, compile `verification/start-welcome.swift` with `FocusFix/FocusFix/StartWelcome.swift` and `FocusFix/FocusFix/StartReminderPolicy.swift` using xcrun swiftc. Run the resulting executable from the repo root with a temporary output directory argument. See MANUAL-QUALIFICATION.md for signed-device checks.
