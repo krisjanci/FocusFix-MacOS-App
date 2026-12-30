@@ -13,6 +13,12 @@ import Foundation
         precondition(routes["work_check_in"] == ["answer_check_in", "skip_check_in"])
         precondition(routes["leetcode_check_in"] == ["answer_check_in", "skip_check_in"])
         precondition(routes["focusfix.start"] == ["start", "later", "silence"])
+        typealias Route = BreakNotifications.Route
+        precondition(Route(["session": "recording", "token": "break"]) == .recording("recording", "break"))
+        precondition(Route(["session": "folder", "token": "survey"]) == .recording("folder", "survey"))
+        precondition(Route(["focusfix_leetcode": "survey"]) == .leetCode("survey"))
+        precondition(Route(["focusfix_badge": "award"]) == .badge)
+        precondition(Route(["focusfix_start": "daily"]) == .start("daily"))
         let content = BadgeController.notificationContent(for: FocusBadge.all[1])
         precondition(content.title == "You've gained a badge!" && content.body == "Full Week")
         precondition(content.userInfo["focusfix_badge"] as? String == "work-5")

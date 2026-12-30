@@ -333,41 +333,30 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
             }
         } else { completionHandler([.banner, .list]) }
     }
-    // Forward a clicked notification action to the main thread with its session and prompt IDs.
+    nonisolated enum Route: Equatable {
+        case start(String), badge, leetCode(String), recording(String, String)
+
+        init(_ info: [AnyHashable: Any]) {
+            if let token = info["focusfix_start"] as? String { self = .start(token) }
+            else if info["focusfix_badge"] != nil { self = .badge }
+            else if let token = info["focusfix_leetcode"] as? String { self = .leetCode(token) }
+            else { self = .recording(info["session"] as? String ?? "", info["token"] as? String ?? "") }
+        }
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let info = response.notification.request.content.userInfo
-        if let token = info["focusfix_start"] as? String {
-            let action = response.actionIdentifier
-            Task { @MainActor [weak self] in
-                self?.onStartReminder?(token, action)
-                completionHandler()
-            }
-            return
-        }
-        if info["focusfix_badge"] != nil {
-            Task { @MainActor in
-                if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-                    BadgeController.shared.requestCollection()
-                }
-                completionHandler()
-            }
-            return
-        }
-        if let token = info["focusfix_leetcode"] as? String {
-            let action = response.actionIdentifier
-            Task { @MainActor [weak self] in
-                self?.leetCodeAction(token: token, action: action)
-                completionHandler()
-            }
-            return
-        }
-        let session = info["session"] as? String ?? ""
-        let token = info["token"] as? String ?? ""
+        let route = Route(response.notification.request.content.userInfo)
         let action = response.actionIdentifier
         Task { @MainActor [weak self] in
-            self?.onAction?(session, token, action)
-            completionHandler()
+            defer { completionHandler() }
+            switch route {
+            case .start(let token): self?.onStartReminder?(token, action)
+            case .badge:
+                if action == UNNotificationDefaultActionIdentifier { BadgeController.shared.requestCollection() }
+            case .leetCode(let token): self?.leetCodeAction(token: token, action: action)
+            case .recording(let session, let token): self?.onAction?(session, token, action)
+            }
         }
     }
 }
