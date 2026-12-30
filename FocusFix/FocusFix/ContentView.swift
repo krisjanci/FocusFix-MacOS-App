@@ -8,6 +8,7 @@ struct ContentView: View {
     @ObservedObject var tracker: ActivityTracker
     @ObservedObject private var profile = ProfileController.shared
     @ObservedObject private var account = AccountController.shared
+    @ObservedObject private var reminders = StartReminders.shared
     @ObservedObject private var tour = QuickTourController.shared
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -74,7 +75,15 @@ struct ContentView: View {
             sidePanel(panel, close: { panels.close() }).frame(width: 380, height: collectorHeight)
                 .modifier(BadgeCelebrationHost(badges: badges))
         }
-        .onChange(of: profileNavigation.isPresented) { _, shown in
+        .onChange(of: reminders.chooseTask, initial: true) { _, requested in
+            guard requested else { return }
+            reminders.chooseTask = false
+            profileNavigation.close()
+            panels.close()
+            page = .tasks
+        }
+        .onChange(of: profileNavigation.isPresented, initial: true) { _, shown in
+            reminders.settingsOpen = shown
             if shown {
                 guard taskDetails.close() else { profileNavigation.close(); return }
                 panels.close()

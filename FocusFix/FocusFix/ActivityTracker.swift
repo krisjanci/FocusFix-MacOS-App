@@ -212,6 +212,7 @@ final class ActivityTracker: ObservableObject {
             if skip { LeetCodeStudy.shared.skipSurvey() }
             else { LeetCodeStudy.shared.showSurvey() }
         }
+        StartReminders.shared.connect(breakNotifications)
         breakNotifications.configure()
         refreshNotificationPermission()
     }
@@ -483,6 +484,7 @@ final class ActivityTracker: ObservableObject {
                 breakPolicy.contextChanged(at: time, beginsWork: context == .work)
             }
             userContext = writer.contract.currentContext
+            if isWorking { updateStartReminders() }
             lastObservedTime = max(lastObservedTime, time)
             resetMouse(at: time, phase: activityPhase)
             updateProgress(at: time, persist: true)
@@ -529,7 +531,11 @@ final class ActivityTracker: ObservableObject {
         // Evaluates saved opt-in silently; never asks macOS for permission on launch.
         reconcileLifecycle()
     }
+    private func updateStartReminders() {
+        StartReminders.shared.update(asleep: !lifecycle.blockers.isEmpty, quitting: quitting)
+    }
     private func reconcileLifecycle() {
+        defer { updateStartReminders() }
         let preferences = AutomaticRecordingPreferences.shared
         lifecycle.recordingAllowed = RecordingNotice().enabled
         lifecycle.automaticEnabled = preferences.enabled
@@ -556,6 +562,7 @@ final class ActivityTracker: ObservableObject {
         sessionCheckInPresented = false
         sessionCheckIn = nil
         RecordingNotice().decline()
+        updateStartReminders()
         captureState = .disabled
         captureReason = "recording_disabled"
         message = "Recording is off. Enable it in Settings → Privacy & Data Sharing when you are ready."
@@ -655,6 +662,7 @@ final class ActivityTracker: ObservableObject {
             captureState = .recording
             captureReason = nil
             userContext = mode == .manual ? .work : .unknown
+            if isWorking { updateStartReminders() }
             progressClock = ProgressClock()
             lastProgressSave = 0
             updateProgress(at: 0, persist: true)

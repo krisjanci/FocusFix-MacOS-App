@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 private struct RecordingMenu: View {
     @ObservedObject var tracker: ActivityTracker
     @ObservedObject var launch: LaunchCoordinator
+    @ObservedObject private var reminders = StartReminders.shared
     @ObservedObject private var leetCode = LeetCodeStudy.shared
     @Environment(\.openWindow) private var openWindow
     // Expose session, break and survey controls while the main window is closed.
@@ -101,15 +102,14 @@ private struct RecordingMenu: View {
         }
         Button(tracker.isRecording && tracker.userContext == .work ? "End work" : "Start work") {
             if tracker.isRecording && tracker.userContext == .work { tracker.endWork() } else {
-                launch.requestStart(start: { tracker.requestStart() }, showWindow: {
-                    openWindow(id: "collector")
-                    NSApp.activate(ignoringOtherApps: true)
-                })
-                if !tracker.isRecording {
+                tracker.startFromMenu {
                     openWindow(id: "collector")
                     NSApp.activate(ignoringOtherApps: true)
                 }
             }
+        }
+        if reminders.enabled {
+            Button("Silence start reminders for today") { reminders.silenceToday() }
         }
         if tracker.isRecording {
             if tracker.timedCheckInPending {
