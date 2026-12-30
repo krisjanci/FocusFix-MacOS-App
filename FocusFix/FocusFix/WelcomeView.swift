@@ -111,6 +111,8 @@ struct CollectorRootView: View {
     @ObservedObject var launch: LaunchCoordinator
     @ObservedObject var account: AccountController
     @Binding var launchFinished: Bool
+    @EnvironmentObject private var appDelegate: AppDelegate
+    @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("focusfix.start.offered") private var offered = false
     @State private var inviting = false
     @ObservedObject private var tour = QuickTourController.shared
@@ -159,7 +161,7 @@ struct CollectorRootView: View {
             }
         }
         .overlay {
-            if !launchFinished {
+            if !launchFinished && !appDelegate.loginLaunch {
                 LaunchScreen { finishIntro() }.transition(.identity)
             }
         }
@@ -172,10 +174,21 @@ struct CollectorRootView: View {
             }
             if launchFinished { launch.begin() }
         }
+        .onChange(of: appDelegate.loginLaunch, initial: true) { _, login in
+            if login { finishIntro() }
+        }
         .onChange(of: launchFinished) { _, finished in if finished { launch.begin() } }
         .onChange(of: tour.isPresented) { _, shown in if shown { profileNavigation.close() } }
-        .task(id: "\(launchFinished)-\(launch.page)-\(tour.isPresented)-\(canShowTour)-\(account.needsFirstAccountTour)") {
+        .task(id: "\(appDelegate.loginLaunch)-\(launchFinished)-\(launch.page)-\(tour.isPresented)-\(canShowTour)-\(account.needsFirstAccountTour)") {
             if launchFinished && launch.page == .app && !tour.isPresented && canShowTour {
+                if appDelegate.loginLaunch {
+                    appDelegate.loginLaunch = false
+                    if offered && !account.needsFirstAccountTour && !RecordingNotice().needsFirstLaunchChoice {
+                        StartReminders.shared.ready = true
+                        dismissWindow(id: "collector")
+                        return
+                    }
+                }
                 if account.needsFirstAccountTour {
                     tour.restart()
                     account.didPresentFirstAccountTour()

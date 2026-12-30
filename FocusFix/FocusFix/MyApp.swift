@@ -3,10 +3,13 @@
 
 import SwiftUI
 import AppKit
+import Combine
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
+    @Published var loginLaunch = false
     private var progressTimer: Timer?
     func applicationDidFinishLaunching(_ notification: Notification) {
+        loginLaunch = loginLaunch || LoginEvent.matches(NSAppleEventManager.shared().currentAppleEvent)
         do { try RetiredDailySurvey.cleanup() }
         catch { NSLog("Retired daily survey cleanup will retry next launch: %@", error.localizedDescription) }
         BadgeController.shared.start(tracker: ActivityTracker.shared)
@@ -16,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // Register notification actions before the app finishes launching.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        loginLaunch = LoginEvent.matches(NSAppleEventManager.shared().currentAppleEvent)
         ActivityTracker.shared.configureNotifications()
     }
     // Keep FocusFix running in the menu bar after the last window closes.
@@ -46,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CollectorRootView(tracker: tracker, launch: launch, account: account, launchFinished: $launchFinished)
                 .modifier(SavedAppearance())
                 .environmentObject(profileNavigation)
+                .environmentObject(delegate)
                 .onAppear { research.checkDue(); development.checkDue(); SocialController.shared.start(); tracker.reconcileProgress() }
         }.windowResizability(.contentSize)
         .commands { FocusFixCommands(profileNavigation: profileNavigation) }

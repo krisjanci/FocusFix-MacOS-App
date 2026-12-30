@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import ServiceManagement
 
 @MainActor final class FakeLogin: LoginLaunchClient {
@@ -15,6 +16,11 @@ import ServiceManagement
 }
 @main struct AutomaticRecordingPreferencesTests {
     @MainActor static func main() {
+        let event = NSAppleEventDescriptor(eventClass: kCoreEventClass, eventID: kAEOpenApplication,
+            targetDescriptor: nil, returnID: -1, transactionID: 0)
+        precondition(!LoginEvent.matches(nil) && !LoginEvent.matches(event))
+        event.setParam(NSAppleEventDescriptor(enumCode: keyAELaunchedAsLogInItem), forKeyword: keyAEPropData)
+        precondition(LoginEvent.matches(event))
         let suite = "focusfix.test.automatic.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
