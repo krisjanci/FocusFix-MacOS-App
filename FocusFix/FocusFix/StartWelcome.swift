@@ -75,10 +75,15 @@ struct StartWelcome: View {
 
 @MainActor private final class WelcomePanel: NSPanel {
     override var canBecomeKey: Bool { true }
+    var onEscape: (() -> Void)?
     private let opened = ProcessInfo.processInfo.systemUptime
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53 {
+            onEscape?()
+            return
+        }
         // Don't turn typing meant for the previous window into a button press.
-        if event.type == .keyDown, event.keyCode != 53,
+        if event.type == .keyDown,
            event.modifierFlags.intersection([.command, .control]).isEmpty,
            event.isARepeat || event.timestamp - opened < 0.5 { return }
         super.sendEvent(event)
@@ -97,6 +102,7 @@ struct StartWelcome: View {
                                   backing: .buffered, defer: false)
         panel = window
         dismiss = { respond(.dismiss) }
+        window.onEscape = dismiss
         window.delegate = self
         window.title = "FocusFix · Ready to start work?"
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenNone, .transient]
@@ -108,6 +114,13 @@ struct StartWelcome: View {
         window.hasShadow = false
         window.contentView = NSHostingView(rootView: StartWelcome(preview: preview, banners: banners, respond: respond))
         window.setFrame(screen.frame, display: true)
+        NotificationCenter.default.addObserver(self, selector: #selector(interrupted),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            workspace.addObserver(self, selector: #selector(interrupted), name: name, object: nil)
+        }
+        #if !FOCUSFIX_SYNTHETIC_TESTS
         let fade = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if fade { window.alphaValue = 0 }
         // A nonactivating panel leaves the previous app active and returns keyboard focus on orderOut.
@@ -119,12 +132,7 @@ struct StartWelcome: View {
                 window.animator().alphaValue = 1
             }
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(interrupted),
-            name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
-            workspace.addObserver(self, selector: #selector(interrupted), name: name, object: nil)
-        }
+        #endif
     }
 
     func windowDidResignKey(_ notification: Notification) { interrupted() }
