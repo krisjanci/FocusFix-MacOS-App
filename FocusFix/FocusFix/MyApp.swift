@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             TrackingTestView(tracker: tracker).modifier(SavedAppearance())
         }.windowResizability(.contentSize)
         MenuBarExtra {
-            RecordingMenu(tracker: tracker, launch: launch)
+            RecordingMenu(tracker: tracker)
         } label: {
             Label {
                 Text(tracker.breakPhase != .work && tracker.isRecording ? "FocusFix on break" : tracker.isRecording ? "FocusFix recording" : "FocusFix")
@@ -80,7 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
 private struct RecordingMenu: View {
     @ObservedObject var tracker: ActivityTracker
-    @ObservedObject var launch: LaunchCoordinator
     @ObservedObject private var reminders = StartReminders.shared
     @ObservedObject private var leetCode = LeetCodeStudy.shared
     @Environment(\.openWindow) private var openWindow

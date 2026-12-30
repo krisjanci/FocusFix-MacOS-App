@@ -82,8 +82,7 @@ struct ContentView: View {
             panels.close()
             page = .tasks
         }
-        .onChange(of: profileNavigation.isPresented, initial: true) { _, shown in
-            reminders.settingsOpen = shown
+        .onChange(of: profileNavigation.isPresented) { _, shown in
             if shown {
                 guard taskDetails.close() else { profileNavigation.close(); return }
                 panels.close()

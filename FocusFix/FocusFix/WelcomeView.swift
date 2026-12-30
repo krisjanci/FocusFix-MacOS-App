@@ -151,6 +151,8 @@ struct CollectorRootView: View {
         .overlay(alignment: .topLeading) {
             if showsProfile {
                 FocusFixSettings(section: $profileNavigation.section, close: profileNavigation.close)
+                    .onAppear { StartReminders.shared.settingsOpen = true }
+                    .onDisappear { StartReminders.shared.settingsOpen = false }
                     .frame(width: PeopleWindowLayout.compactWidth)
                     .frame(maxHeight: .infinity, alignment: .topLeading)
             }
