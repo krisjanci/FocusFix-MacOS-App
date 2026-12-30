@@ -5,6 +5,14 @@ import Foundation
         precondition(BreakNotifications.staleReminderIDs(["old", "new-break", "new-check-in"],
             activeBreakIDs: ["new-break"], activeCheckInID: "new-check-in") == ["old"])
         precondition(BreakNotifications.staleReminderIDs(["old"], activeBreakIDs: [], activeCheckInID: nil) == ["old"])
+        let routes = Dictionary(uniqueKeysWithValues: BreakNotifications.categories().map {
+            ($0.identifier, $0.actions.map(\.identifier))
+        })
+        precondition(routes["break_prompt"] == ["take", "snooze", "skip"])
+        precondition(routes["break_finished"] == ["back"])
+        precondition(routes["work_check_in"] == ["answer_check_in", "skip_check_in"])
+        precondition(routes["leetcode_check_in"] == ["answer_check_in", "skip_check_in"])
+        precondition(routes["focusfix.start"] == ["start", "later", "silence"])
         let content = BadgeController.notificationContent(for: FocusBadge.all[1])
         precondition(content.title == "You've gained a badge!" && content.body == "Full Week")
         precondition(content.userInfo["focusfix_badge"] as? String == "work-5")

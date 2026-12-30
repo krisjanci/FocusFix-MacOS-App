@@ -102,6 +102,11 @@ struct SystemNotificationPermissionClient: NotificationPermissionClient {
 // Native notifications are optional: the same actions remain in the app/menu bar.
 @MainActor
 final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
+    var onStartReminder: ((String, String) -> Void)?
+    var allowStartReminder: ((String) -> Bool)?
+    static let startCategory = "focusfix.start"
+    static let startID = "focusfix.start.current"
+    private var startToken: String?
     var onAction: ((String, String, String) -> Void)?
     var onStatus: ((String?) -> Void)?
     var onLeetCodeAction: ((Bool) -> Void)?
@@ -114,20 +119,51 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
     private var leetCodeNotificationID: String?
 
     // Register break/check-in action buttons and remove stale notifications from earlier runs.
-    func configure() {
-        center.delegate = self
+    static func categories() -> Set<UNNotificationCategory> {
         let take = UNNotificationAction(identifier: "take", title: "Take a break", options: [.foreground])
         let skip = UNNotificationAction(identifier: "skip", title: "Skip", options: [])
         let snooze = UNNotificationAction(identifier: "snooze", title: "Snooze 10 min", options: [])
         let back = UNNotificationAction(identifier: "back", title: "I'm back", options: [.foreground])
         let answer = UNNotificationAction(identifier: "answer_check_in", title: "Answer", options: [.foreground])
         let skipCheckIn = UNNotificationAction(identifier: "skip_check_in", title: "Skip", options: [])
-        center.setNotificationCategories([
+        let start = UNNotificationAction(identifier: "start", title: "Start work", options: [.foreground])
+        let later = UNNotificationAction(identifier: "later", title: "Remind me in 15 minutes", options: [])
+        let silence = UNNotificationAction(identifier: "silence", title: "I’m not working today", options: [])
+        return [
+            UNNotificationCategory(identifier: startCategory, actions: [start, later, silence],
+                                   intentIdentifiers: [], options: [.customDismissAction]),
             UNNotificationCategory(identifier: "break_prompt", actions: [take, snooze, skip], intentIdentifiers: []),
             UNNotificationCategory(identifier: "break_finished", actions: [back], intentIdentifiers: []),
             UNNotificationCategory(identifier: "work_check_in", actions: [answer, skipCheckIn], intentIdentifiers: []),
             UNNotificationCategory(identifier: "leetcode_check_in", actions: [answer, skipCheckIn], intentIdentifiers: [])
-        ])
+        ]
+    }
+
+    func clearStartReminder() {
+        startToken = nil
+        center.removePendingNotificationRequests(withIdentifiers: [Self.startID])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.startID])
+    }
+
+    func sendStartReminder(_ token: String) {
+        startToken = token
+        let content = UNMutableNotificationContent()
+        content.title = "Ready to start work?"
+        content.categoryIdentifier = Self.startCategory
+        content.userInfo = ["focusfix_start": token]
+        center.add(UNNotificationRequest(identifier: Self.startID, content: content, trigger: nil)) { [weak self] error in
+            Task { @MainActor in
+                guard let self else { return }
+                if error != nil { self.onStartReminder?(token, "dismiss") }
+                if self.startToken == token, self.allowStartReminder?(token) != true { self.clearStartReminder() }
+            }
+        }
+    }
+
+    func configure() {
+        center.delegate = self
+        center.setNotificationCategories(Self.categories())
+        clearStartReminder()
         clear()
         clearLeetCode()
     }
@@ -288,12 +324,24 @@ final class BreakNotifications: NSObject, UNUserNotificationCenterDelegate {
     // Allow a banner/list entry even while FocusFix is the foreground app.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list])
+        if let token = notification.request.content.userInfo["focusfix_start"] as? String {
+            Task { @MainActor [weak self] in
+                completionHandler(self?.allowStartReminder?(token) == true ? [.banner, .list] : [])
+            }
+        } else { completionHandler([.banner, .list]) }
     }
     // Forward a clicked notification action to the main thread with its session and prompt IDs.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
+        if let token = info["focusfix_start"] as? String {
+            let action = response.actionIdentifier
+            Task { @MainActor [weak self] in
+                self?.onStartReminder?(token, action)
+                completionHandler()
+            }
+            return
+        }
         if info["focusfix_badge"] != nil {
             Task { @MainActor in
                 if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
