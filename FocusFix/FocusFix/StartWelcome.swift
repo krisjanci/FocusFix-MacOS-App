@@ -42,10 +42,11 @@ struct StartWelcome: View {
                             Text("Ready to start work?").font(.title2).foregroundStyle(.secondary)
                             Button { respond(.start) } label: {
                                 Label("Start work", systemImage: "play.fill")
-                                    .font(.headline).frame(width: 210, height: 32)
+                                    .font(.headline).foregroundStyle(.white).frame(width: 232, height: 46)
+                                    .background(Color(red: 0.01, green: 0.43, blue: 0.39), in: Capsule())
+                                    .contentShape(Capsule())
                             }
-                            .buttonStyle(.borderedProminent).controlSize(.large)
-                            .tint(Color(red: 0.01, green: 0.45, blue: 0.41))
+                            .buttonStyle(.plain)
                             .padding(.top, 10)
                             Button("Choose a task") { respond(.tasks) }.buttonStyle(.link)
                             ViewThatFits(in: .horizontal) {
